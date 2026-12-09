@@ -123,12 +123,9 @@
     <string name="export_fail_err">导出失败：%1$s</string>
     <string name="csv_header">日期,电量%,当天最后一次读数时间,当天读数次数</string>
 
-    <string name="gatt_no_adapter">本机没有蓝牙适配器</string>
-    <string name="gatt_bt_off">蓝牙未开启</string>
     <string name="gatt_no_perm">缺少蓝牙权限</string>
     <string name="gatt_bad_addr">设备地址无效</string>
     <string name="gatt_connecting">正在连接…</string>
-    <string name="gatt_stopped">已停止</string>
     <string name="gatt_discovering">已连接，正在发现服务…</string>
     <string name="gatt_disconnected">连接断开（status=%1$d）</string>
     <string name="gatt_no_service">没找到电池服务 0x180F</string>

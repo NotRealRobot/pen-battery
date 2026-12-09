@@ -122,12 +122,9 @@
     <string name="export_fail_err">匯出失敗：%1$s</string>
     <string name="csv_header">日期,電量%,當天最後一次讀數時間,當天讀數次數</string>
 
-    <string name="gatt_no_adapter">本機沒有藍牙介面卡</string>
-    <string name="gatt_bt_off">藍牙未開啟</string>
     <string name="gatt_no_perm">缺少藍牙權限</string>
     <string name="gatt_bad_addr">裝置位址無效</string>
     <string name="gatt_connecting">正在連線…</string>
-    <string name="gatt_stopped">已停止</string>
     <string name="gatt_discovering">已連線，正在探索服務…</string>
     <string name="gatt_disconnected">連線中斷（status=%1$d）</string>
     <string name="gatt_no_service">找不到電池服務 0x180F</string>

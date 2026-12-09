@@ -132,12 +132,9 @@
     <string name="export_fail_err">Export failed: %1$s</string>
     <string name="csv_header">Date,Battery %,Last reading,Reads</string>
 
-    <string name="gatt_no_adapter">No Bluetooth adapter on this device</string>
-    <string name="gatt_bt_off">Bluetooth is off</string>
     <string name="gatt_no_perm">Bluetooth permission missing</string>
     <string name="gatt_bad_addr">Invalid device address</string>
     <string name="gatt_connecting">Connecting…</string>
-    <string name="gatt_stopped">Stopped</string>
     <string name="gatt_discovering">Connected, discovering services…</string>
     <string name="gatt_disconnected">Disconnected (status=%1$d)</string>
     <string name="gatt_no_service">Battery service 0x180F not found</string>
