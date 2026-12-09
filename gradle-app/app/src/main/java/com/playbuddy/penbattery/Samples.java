@@ -58,7 +58,7 @@ public final class Samples {
     private static final int MAX_POINTS = 20_000;
 
     private static final class Db extends SQLiteOpenHelper {
-        Db(Context c) { super(c, "pen_battery_samples.db", null, 3); }
+        Db(Context c, String address) { super(c, dbName(address), null, 3); }
         @Override public void onCreate(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE samples (ts INTEGER PRIMARY KEY, pct INTEGER NOT NULL)");
             createCycles(db);
@@ -94,44 +94,68 @@ public final class Samples {
                 + "manual INTEGER NOT NULL DEFAULT 0)");
     }
 
-    private static Db db(Context c) { return new Db(c.getApplicationContext()); }
+    static String dbName(String address) {
+        return "pen_battery_samples" + PenTarget.storageSuffix(address) + ".db";
+    }
 
-    /** 记一个点：与上一个点同值且间隔很短时跳过 */
-    public static void record(Context c, int pct) {
-        try (Db d = db(c); SQLiteDatabase w = d.getWritableDatabase()) {
-            Long lastTs = null; Integer lastPct = null;
-            try (Cursor cur = w.rawQuery(
-                    "SELECT ts, pct FROM samples ORDER BY ts DESC LIMIT 1", null)) {
-                if (cur.moveToFirst()) { lastTs = cur.getLong(0); lastPct = cur.getInt(1); }
+    private static Db db(Context c, String address) {
+        return new Db(c.getApplicationContext(), address);
+    }
+
+    /** 同值短间隔只省略普通采样，周期边界仍需保存。 */
+    public static void record(Context c, String address, int pct) {
+        if (pct < 0 || pct > 100) return;
+        try (Db d = db(c, address)) {
+            SQLiteDatabase w = d.getWritableDatabase();
+            w.beginTransaction();
+            try {
+                record(c, address, w, pct);
+                w.setTransactionSuccessful();
+            } finally {
+                w.endTransaction();
             }
-            long now = System.currentTimeMillis();
-            if (lastPct != null && lastPct == pct && lastTs != null && now - lastTs < DEDUP_MS) return;
-
-            ContentValues cv = new ContentValues();
-            cv.put("ts", now);
-            cv.put("pct", pct);
-            w.insert("samples", null, cv);
-
-            // 读回 100% ⇒ 充满就是新周期的起点：手动开始的那一轮到此收尾（终点 = 这次满电的时刻）
-            if (pct >= FULL_PCT) closeOpen(w, now);
-
-            // 读到 ≤10% ⇒ 这一轮已经在终点上：当场归档，别等下次打开记录页。
-            // 拖到那时再算，终点还可能被按天表当天的"充回 100%"顶掉（用户 10-26 的实际数据就是这种日子）。
-            if (pct <= LOW_PCT) sealInto(c, w);
-
-            // 截断过老的数据（按条数，不按时间：前台采样密度不均）。放在归档之后：
-            // 刚走完那轮的起点可能就是最老的那批点，先封存掉才敢删。
-            w.execSQL("DELETE FROM samples WHERE ts < "
-                    + "(SELECT MIN(ts) FROM (SELECT ts FROM samples ORDER BY ts DESC LIMIT ?))",
-                    new Object[]{MAX_POINTS});
         }
     }
 
+    private static void record(Context c, String address, SQLiteDatabase w, int pct) {
+        long lastTs = -1;
+        int lastPct = -1;
+        try (Cursor cur = w.rawQuery(
+                "SELECT ts, pct FROM samples ORDER BY ts DESC LIMIT 1", null)) {
+            if (cur.moveToFirst()) { lastTs = cur.getLong(0); lastPct = cur.getInt(1); }
+        }
+        long open = openStart(w);
+        long lastEnd = latestEnd(w);
+        long now = Math.max(System.currentTimeMillis(), Math.max(lastTs, Math.max(open, lastEnd)) + 1);
+        boolean boundary = (pct <= LOW_PCT || pct == FULL_PCT) && open > lastTs
+                || pct == FULL_PCT && lastEnd > lastTs;
+        if (lastPct == pct && now - lastTs < DEDUP_MS && !boundary) return;
+
+        ContentValues cv = new ContentValues();
+        cv.put("ts", now);
+        cv.put("pct", pct);
+        w.insertOrThrow("samples", null, cv);
+
+        // 读回 100% ⇒ 充满就是新周期的起点：手动开始的那一轮到此收尾（终点 = 这次满电的时刻）
+        if (pct >= FULL_PCT) closeOpen(w, now);
+
+        // 读到 ≤10% ⇒ 这一轮已经在终点上：当场归档，别等下次打开记录页。
+        // 拖到那时再算，终点还可能被按天表当天的"充回 100%"顶掉（用户 10-26 的实际数据就是这种日子）。
+        if (pct <= LOW_PCT) sealInto(c, address, w);
+
+        // 截断过老的数据（按条数，不按时间：前台采样密度不均）。放在归档之后：
+        // 刚走完那轮的起点可能就是最老的那批点，先封存掉才敢删。
+        w.execSQL("DELETE FROM samples WHERE ts < "
+                + "(SELECT MIN(ts) FROM (SELECT ts FROM samples ORDER BY ts DESC LIMIT ?))",
+                new Object[]{MAX_POINTS});
+    }
+
     /** 最近 days 天内的全部点，按时间升序 */
-    public static List<Point> recent(Context c, int days) {
-        long from = System.currentTimeMillis() - days * 86_400_000L;
+    public static List<Point> recent(Context c, String address, int days) {
+        long from = java.time.LocalDate.now().minusDays(days - 1L)
+                .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
         List<Point> out = new ArrayList<>();
-        try (Db d = db(c); SQLiteDatabase r = d.getReadableDatabase();
+        try (Db d = db(c, address); SQLiteDatabase r = d.getReadableDatabase();
              Cursor cur = r.rawQuery("SELECT ts, pct FROM samples WHERE ts >= ? ORDER BY ts ASC",
                      new String[]{String.valueOf(from)})) {
             while (cur.moveToNext()) out.add(new Point(cur.getLong(0), cur.getInt(1)));
@@ -146,17 +170,17 @@ public final class Samples {
      * @param seedStartMs 起点种子：本表是 2.6.0 才建的，之前的满电只存在按天表里
      *                    （{@link History#lastFullTs}），不传进来的话周期就会从升级那刻重新开始。
      */
-    public static Cycle cycle(Context c, int days, long seedStartMs) {
+    public static Cycle cycle(Context c, String address, int days, long seedStartMs) {
         long start = seedStartMs > 0 ? seedStartMs : -1, end = -1;
-        for (Point p : recent(c, days)) {
+        for (Point p : recent(c, address, days)) {
             if (p.pct >= FULL_PCT) { start = p.ts; end = -1; }      // 新的 100% ⇒ 开新一轮
-            else if (start > 0 && end < 0 && p.pct <= LOW_PCT) end = p.ts;
+            else if (start > 0 && p.ts > start && end < 0 && p.pct <= LOW_PCT) end = p.ts;
         }
         // 手动开始 / 手动结束的一轮可能比样本里最后一次 100% 更晚：取起点最新的那一轮当「本轮 / 上一轮」。
         // 否则手动那轮封存后，概览卡会退回去显示更早的自动轮。
         long sealedStart = -1, sealedEnd = -1, lastEnd = -1;
         boolean sealedManual = false;
-        for (Sealed s : sealed(c)) {
+        for (Sealed s : sealed(c, address)) {
             if (s.endTs > lastEnd) lastEnd = s.endTs;
             if (s.startTs > sealedStart) {
                 sealedStart = s.startTs;
@@ -164,7 +188,7 @@ public final class Samples {
                 sealedManual = s.manual;
             }
         }
-        long open = openStart(c);
+        long open = openStart(c, address);
         if (sealedStart > start) start = sealedStart;
         if (open > start) start = open;
         boolean manual = false;
@@ -186,12 +210,13 @@ public final class Samples {
      * 用于电量还没到 10% 就要去充电的情况；下一次读到 100% 会自然开新一轮。
      * 返回 true 表示新写入了一笔；没有进行中的周期、或同一轮已经封过时返回 false。
      */
-    public static boolean endNow(Context c, int days) {
-        Cycle cy = cycle(c, days, History.lastFullTs(c));
+    public static boolean endNow(Context c, String address, int days) {
+        Cycle cy = cycle(c, address, days, History.lastFullTs(c, address));
         if (cy.startTs <= 0 || cy.endTs > 0) return false;
-        try (Db d = db(c); SQLiteDatabase w = d.getWritableDatabase()) {
+        try (Db d = db(c, address); SQLiteDatabase w = d.getWritableDatabase()) {
             // 手动开始的那一轮在表里已有一行（end_ts = 0）⇒ 收尾是更新它，不是再插一行
-            return sealRow(w, cy.startTs, System.currentTimeMillis(), true);
+            long end = Math.max(System.currentTimeMillis(), Math.max(cy.startTs, latestSample(w)) + 1);
+            return sealRow(w, cy.startTs, end, true);
         }
     }
 
@@ -200,12 +225,13 @@ public final class Samples {
      * 起点 = 现在；之后照常按「≤10%、读到 100% 或手动结束」收尾。
      * 返回 true 表示真的开了一轮；已有本轮在计时时返回 false。
      */
-    public static boolean startNow(Context c, int days) {
-        Cycle cy = cycle(c, days, History.lastFullTs(c));
+    public static boolean startNow(Context c, String address, int days) {
+        Cycle cy = cycle(c, address, days, History.lastFullTs(c, address));
         if (cy.startTs > 0 && cy.endTs <= 0) return false;
-        try (Db d = db(c); SQLiteDatabase w = d.getWritableDatabase()) {
+        try (Db d = db(c, address); SQLiteDatabase w = d.getWritableDatabase()) {
             ContentValues cv = new ContentValues();
-            cv.put("start_ts", System.currentTimeMillis());
+            long prior = Math.max(latestSample(w), latestEnd(w));
+            cv.put("start_ts", Math.max(System.currentTimeMillis(), prior + 1));
             cv.put("end_ts", 0);                 // 开放行：还没收尾
             // start_ts 唯一 ⇒ 连点两下只落一行
             return w.insertWithOnConflict("cycles", null, cv, SQLiteDatabase.CONFLICT_IGNORE) > 0;
@@ -220,21 +246,18 @@ public final class Samples {
      * 退到 {@link History#lastFullBefore} 取终点之前最近的一次满电日。两处都没有，就不封 ——
      * 宁可这一轮先不收起来，也不编一个没观测到的起点。
      */
-    public static int sealCompleted(Context c) {
-        try (Db d = db(c); SQLiteDatabase w = d.getWritableDatabase()) {
-            return sealInto(c, w);
+    public static int sealCompleted(Context c, String address) {
+        try (Db d = db(c, address); SQLiteDatabase w = d.getWritableDatabase()) {
+            return sealInto(c, address, w);
         }
     }
 
-    private static int sealInto(Context c, SQLiteDatabase w) {
+    private static int sealInto(Context c, String address, SQLiteDatabase w) {
         int added = 0;
         long start = -1;
         // 已经封到哪（含以前几次运行封的）：补出来的起点必须晚于它，
         // 否则低电量持续那几天会拿一个更老的满电日反复去凑"新周期"
-        long lastEnd = -1;
-        try (Cursor cur = w.rawQuery("SELECT MAX(end_ts) FROM cycles", null)) {
-            if (cur.moveToFirst() && !cur.isNull(0)) lastEnd = cur.getLong(0);
-        }
+        long lastEnd = latestEnd(w);
         // 手动开始、还没收尾的那一轮：samples 里没有它的 100% 起点，起点只能从表里拿
         long open = openStart(w);
         try (Cursor cur = w.rawQuery("SELECT ts, pct FROM samples ORDER BY ts ASC", null)) {
@@ -245,21 +268,21 @@ public final class Samples {
                     if (open > 0 && open < ts) {                           // 手动那轮到此刻收尾
                         if (sealRow(w, open, ts, false)) added++;
                         open = -1;
-                        lastEnd = ts;
+                        lastEnd = Math.max(ts, lastEnd);
                     }
                     start = ts;
                 } else if (pct <= LOW_PCT) {
-                    if (open > 0 && open < ts && start <= 0) {
+                    if (open > start && open > 0 && open < ts) {
                         if (sealRow(w, open, ts, false)) {
                             added++;
-                            lastEnd = ts;
+                            lastEnd = Math.max(ts, lastEnd);
                             android.util.Log.i("Samples", "封存手动周期 " + open + " → " + ts);
                         }
                         open = -1;
                         start = -1;
                         continue;
                     }
-                    long s = start > 0 ? start : History.lastFullBefore(c, ts);
+                    long s = start > 0 ? start : History.lastFullBefore(c, address, ts);
                     if (s <= 0) {
                         android.util.Log.i("Samples", "低电量 " + pct + "% 在 " + ts
                                 + " 找不到起点：序列与按天表里都没有更早的满电");
@@ -267,7 +290,7 @@ public final class Samples {
                         // 同一个起点只会封一次；夹在中间的重复低电量读数不会插第二条
                         if (sealRow(w, s, ts, false)) {
                             added++;
-                            lastEnd = ts;
+                            lastEnd = Math.max(ts, lastEnd);
                             // 留一行证据：装机后若明细里仍没有分组，先看这条日志有没有打出来
                             android.util.Log.i("Samples", "封存周期 " + s + " → " + ts
                                     + (start > 0 ? "（起点来自序列）" : "（起点来自按天表）"));
@@ -303,22 +326,34 @@ public final class Samples {
     }
 
     private static long openStart(SQLiteDatabase db) {
-        try (Cursor cur = db.rawQuery("SELECT MAX(start_ts) FROM cycles WHERE end_ts = 0", null)) {
+        return latestTimestamp(db, "SELECT MAX(start_ts) FROM cycles WHERE end_ts = 0");
+    }
+
+    private static long latestEnd(SQLiteDatabase db) {
+        return latestTimestamp(db, "SELECT MAX(end_ts) FROM cycles WHERE end_ts > 0");
+    }
+
+    private static long latestSample(SQLiteDatabase db) {
+        return latestTimestamp(db, "SELECT MAX(ts) FROM samples");
+    }
+
+    private static long latestTimestamp(SQLiteDatabase db, String query) {
+        try (Cursor cur = db.rawQuery(query, null)) {
             if (cur.moveToFirst() && !cur.isNull(0)) return cur.getLong(0);
         }
         return -1;
     }
 
-    private static long openStart(Context c) {
-        try (Db d = db(c); SQLiteDatabase r = d.getReadableDatabase()) {
+    private static long openStart(Context c, String address) {
+        try (Db d = db(c, address); SQLiteDatabase r = d.getReadableDatabase()) {
             return openStart(r);
         }
     }
 
     /** 已封存的周期，按序号升序。end_ts = 0 的开放行（手动开始、还在计时）不算封存 */
-    public static List<Sealed> sealed(Context c) {
+    public static List<Sealed> sealed(Context c, String address) {
         List<Sealed> out = new ArrayList<>();
-        try (Db d = db(c); SQLiteDatabase r = d.getReadableDatabase();
+        try (Db d = db(c, address); SQLiteDatabase r = d.getReadableDatabase();
              Cursor cur = r.rawQuery("SELECT idx, start_ts, end_ts, manual FROM cycles "
                      + "WHERE end_ts > 0 ORDER BY idx ASC", null)) {
             while (cur.moveToNext()) {
@@ -329,8 +364,8 @@ public final class Samples {
     }
 
     /** 某时间窗内最后一个点；没有则 null。用于「一天跨两轮」时把那两轮各自当天的收尾值分开 */
-    public static Point lastBetween(Context c, long from, long to) {
-        try (Db d = db(c); SQLiteDatabase r = d.getReadableDatabase();
+    public static Point lastBetween(Context c, String address, long from, long to) {
+        try (Db d = db(c, address); SQLiteDatabase r = d.getReadableDatabase();
              Cursor cur = r.rawQuery("SELECT ts, pct FROM samples WHERE ts >= ? AND ts <= ? "
                      + "ORDER BY ts DESC LIMIT 1", new String[]{String.valueOf(from), String.valueOf(to)})) {
             if (cur.moveToFirst()) return new Point(cur.getLong(0), cur.getInt(1));
@@ -339,8 +374,8 @@ public final class Samples {
     }
 
     /** 某时间窗内的读数次数 */
-    public static int countBetween(Context c, long from, long to) {
-        try (Db d = db(c); SQLiteDatabase r = d.getReadableDatabase();
+    public static int countBetween(Context c, String address, long from, long to) {
+        try (Db d = db(c, address); SQLiteDatabase r = d.getReadableDatabase();
              Cursor cur = r.rawQuery("SELECT COUNT(*) FROM samples WHERE ts >= ? AND ts <= ?",
                      new String[]{String.valueOf(from), String.valueOf(to)})) {
             if (cur.moveToFirst()) return cur.getInt(0);
@@ -348,18 +383,34 @@ public final class Samples {
         return 0;
     }
 
-    public static int count(Context c) {
-        try (Db d = db(c); SQLiteDatabase r = d.getReadableDatabase();
+    public static int count(Context c, String address) {
+        try (Db d = db(c, address); SQLiteDatabase r = d.getReadableDatabase();
              Cursor cur = r.rawQuery("SELECT COUNT(*) FROM samples", null)) {
             return cur.moveToFirst() ? cur.getInt(0) : 0;
         }
     }
 
-    public static void clear(Context c) {
-        try (Db d = db(c); SQLiteDatabase w = d.getWritableDatabase()) {
-            w.delete("samples", null, null);
-            // 封存的周期也得一起清：只清 samples 的话「清空」后明细里还留着一串空壳分组标题
-            w.delete("cycles", null, null);
+    public static boolean hasLegacyData(Context c) {
+        if (History.countDays(c, null) > 0) return true;
+        if (!c.getDatabasePath(dbName(null)).exists()) return false;
+        try (Db d = db(c, null);
+             Cursor cur = d.getReadableDatabase().rawQuery(
+                     "SELECT EXISTS(SELECT 1 FROM samples) OR EXISTS(SELECT 1 FROM cycles)", null)) {
+            return cur.moveToFirst() && cur.getInt(0) != 0;
+        }
+    }
+
+    public static void clear(Context c, String address) {
+        try (Db d = db(c, address)) {
+            SQLiteDatabase w = d.getWritableDatabase();
+            w.beginTransaction();
+            try {
+                w.delete("samples", null, null);
+                w.delete("cycles", null, null);
+                w.setTransactionSuccessful();
+            } finally {
+                w.endTransaction();
+            }
         }
     }
 

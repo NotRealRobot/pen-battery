@@ -24,6 +24,7 @@ public final class State {
     /** 当前状态文字的 string 资源 id（0=无）。换语言后不能再拿中文前缀比对 */
     public static volatile int statusRes = 0;
     public static volatile String lastTime = "";
+    static long sampleVersion;
 
     private static final CopyOnWriteArrayList<Listener> LISTENERS = new CopyOnWriteArrayList<>();
 

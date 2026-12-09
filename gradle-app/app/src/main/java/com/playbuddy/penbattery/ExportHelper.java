@@ -21,10 +21,10 @@ public final class ExportHelper {
     }
 
     /** 把 CSV 写进用户选中的位置；返回给用户看的提示文本 */
-    public static String write(Context c, Uri uri) {
+    public static String write(Context c, Uri uri, String address) {
         try (OutputStream os = c.getContentResolver().openOutputStream(uri)) {
             if (os == null) return c.getString(R.string.export_fail_write);
-            os.write(History.csv(c).getBytes("UTF-8"));
+            os.write(History.csv(c, address).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             os.flush();
             return c.getString(R.string.export_ok, uri.getLastPathSegment());
         } catch (Exception e) {

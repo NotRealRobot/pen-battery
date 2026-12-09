@@ -31,7 +31,7 @@ public class BatteryFragment extends Fragment implements State.Listener {
     private View scroll;
     private android.graphics.drawable.ColorDrawable scrim;
     private int lastTintPct = -2;
-    private String refreshBaseline;
+    private long refreshBaseline;
     private final Runnable stopRefresh = new Runnable() {
         @Override public void run() { if (refresh != null) refresh.setRefreshing(false); setScrim(false); }
     };
@@ -68,7 +68,7 @@ public class BatteryFragment extends Fragment implements State.Listener {
         scroll.setForeground(scrim);        // 蒙版挂在滚动视图的 foreground：不参与滚动、不加层级
 
         refresh.setOnRefreshListener(() -> {
-            refreshBaseline = State.lastTime;
+            refreshBaseline = State.sampleVersion;
             setScrim(true);
             host().refreshNow();          // 内部会重判权限/蓝牙/目标
             refresh.removeCallbacks(stopRefresh);
@@ -164,16 +164,16 @@ public class BatteryFragment extends Fragment implements State.Listener {
 
         tintCard();
         if (refresh != null && refresh.isRefreshing()
-                && !java.util.Objects.equals(refreshBaseline, State.lastTime)) {
+                && refreshBaseline != State.sampleVersion) {
             refresh.removeCallbacks(stopRefresh);
             refresh.setRefreshing(false);
             setScrim(false);
-            refreshBaseline = null;
         }
 
-        History.Day d = History.get(c, History.lastDays(1)[0]);
+        String address = PenTarget.historyAddress(c);
+        History.Day d = History.get(c, address, History.lastDays(1)[0]);
         today.setText(d == null ? "—" : getString(R.string.count_times, d.count));
-        days.setText(getString(R.string.count_days, History.countDays(c)));
+        days.setText(getString(R.string.count_days, History.countDays(c, address)));
     }
 
     /**

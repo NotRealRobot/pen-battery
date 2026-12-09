@@ -77,8 +77,9 @@ public class AboutFragment extends Fragment {
     private void renderSource() {
         if (llSource == null) return;
         llSource.removeAllViews();
-        boolean hasData = Samples.count(requireContext()) > 0
-                || History.countDays(requireContext()) > 0;
+        String address = PenTarget.historyAddress(requireContext());
+        boolean hasData = Samples.count(requireContext(), address) > 0
+                || History.countDays(requireContext(), address) > 0;
         addRow(llSource, getString(R.string.spec_service),
                 hasData ? "0x180F Battery Service" : "—");
         addRow(llSource, getString(R.string.spec_char),
@@ -90,7 +91,7 @@ public class AboutFragment extends Fragment {
         else Disabled.clear(boxSource);
     }
 
-    @Override public void onResume() { super.onResume(); refresh(); }
+    @Override public void onResume() { super.onResume(); renderAll(); }
 
     /**
      * 设备区整块重建。目标设备现在是可换的 ⇒ 只属于 PN7522W 的那行硬件信息
@@ -113,9 +114,10 @@ public class AboutFragment extends Fragment {
 
     private void refresh() {
         if (tvFirst == null) return;
-        List<String> all = History.allDates(requireContext());
+        String address = PenTarget.historyAddress(requireContext());
+        List<String> all = History.allDates(requireContext(), address);
         tvFirst.setText(all.isEmpty() ? getString(R.string.none_yet) : all.get(0));
-        tvDays.setText(getString(R.string.count_days, History.countDays(requireContext())));
+        tvDays.setText(getString(R.string.count_days, History.countDays(requireContext(), address)));
     }
 
     /** 版本信息唯一来源 = 已安装的包（不写死常量） */
@@ -210,9 +212,10 @@ public class AboutFragment extends Fragment {
         sb.append("subscribed ").append(State.levelSub).append('\n');
         sb.append("lastUpdate ").append(State.lastTime).append(' ').append(State.source).append('\n');
         sb.append("status ").append(State.status).append('\n');
-        List<String> all = History.allDates(requireContext());
+        String address = PenTarget.historyAddress(requireContext());
+        List<String> all = History.allDates(requireContext(), address);
         sb.append("firstRecord ").append(all.isEmpty() ? "none" : all.get(0)).append('\n');
-        sb.append("recordedDays ").append(History.countDays(requireContext())).append('\n');
+        sb.append("recordedDays ").append(History.countDays(requireContext(), address)).append('\n');
 
         ClipboardManager cm = (ClipboardManager) requireContext()
                 .getSystemService(Context.CLIPBOARD_SERVICE);

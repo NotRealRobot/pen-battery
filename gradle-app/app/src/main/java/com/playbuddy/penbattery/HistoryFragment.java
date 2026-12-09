@@ -1,6 +1,7 @@
 package com.playbuddy.penbattery;
 
 import android.os.Bundle;
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,6 +19,8 @@ import com.github.mikephil.charting.components.YAxis;
 import com.github.mikephil.charting.data.Entry;
 import com.github.mikephil.charting.data.LineData;
 import com.github.mikephil.charting.data.LineDataSet;
+import com.github.mikephil.charting.interfaces.datasets.ILineDataSet;
+import com.google.android.material.button.MaterialButton;
 import com.github.mikephil.charting.formatter.ValueFormatter;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textview.MaterialTextView;
@@ -28,9 +31,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /** 记录页：30 天概览条 + RecyclerView 明细 + 导出/清空（官方 MD3 对话框）。 */
-public class HistoryFragment extends Fragment {
+public class HistoryFragment extends Fragment implements State.Listener {
 
     static final int DAYS = 30;
     /** 明细警告底色的阈值：与 Samples 判本轮终点同一口径（都是 ≤10%） */
@@ -39,6 +43,14 @@ public class HistoryFragment extends Fragment {
     private ViewGroup boxTrend, boxDetail;
     private LineChart trend;
     private MaterialTextView runtime, runtimeHint, summary;
+    private MaterialButton historyScope;
+    private boolean showLegacy;
+    private boolean hasLegacy;
+    private String address;
+    private long renderedSample;
+    private boolean renderedMask;
+    private LocalDate renderedDay;
+    private final Runnable refreshAfterSample = this::refresh;
     private final Adapter adapter = new Adapter();
     /** 已封存的周期（进页面时刷新一次），图上画分隔线、明细里生成分组都读它 */
     private List<Samples.Sealed> sealedNow = new ArrayList<>();
@@ -58,6 +70,12 @@ public class HistoryFragment extends Fragment {
         summary = v.findViewById(R.id.summary);
         boxTrend = v.findViewById(R.id.boxTrend);
         boxDetail = v.findViewById(R.id.boxDetail);
+        historyScope = v.findViewById(R.id.historyScope);
+        if (s != null) showLegacy = s.getBoolean("showLegacy");
+        historyScope.setOnClickListener(x -> {
+            showLegacy = !showLegacy;
+            refresh();
+        });
         RecyclerView list = v.findViewById(R.id.list);
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
         list.setAdapter(adapter);
@@ -66,12 +84,55 @@ public class HistoryFragment extends Fragment {
             adapter.submit(buildRows(requireContext()));
         };
 
-        v.findViewById(R.id.btnExport).setOnClickListener(x -> ((MainActivity) requireActivity()).exportHistory());
+        v.findViewById(R.id.btnExport).setOnClickListener(x ->
+                ((MainActivity) requireActivity()).exportHistory(address));
         v.findViewById(R.id.btnClear).setOnClickListener(x -> confirmClear());
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        State.add(this);
         refresh();
     }
 
-    @Override public void onResume() { super.onResume(); refresh(); }
+    @Override public void onPause() {
+        State.remove(this);
+        tickHandler.removeCallbacks(ticker);
+        tickHandler.removeCallbacks(refreshAfterSample);
+        super.onPause();
+    }
+
+    @Override public void onDestroyView() {
+        ((RecyclerView) requireView().findViewById(R.id.list)).setAdapter(null);
+        adapter.toggle = null;
+        open.clear();
+        trend = null;
+        boxTrend = boxDetail = null;
+        runtime = runtimeHint = summary = null;
+        historyScope = null;
+        renderedDay = null;
+        super.onDestroyView();
+    }
+
+    @Override public void onSaveInstanceState(@NonNull Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("showLegacy", showLegacy);
+    }
+
+    @Override public void onStateChanged() {
+        Context context = getContext();
+        if (context == null) return;
+        if (renderedSample != State.sampleVersion || renderedMask != State.shouldMask()
+                || !Objects.equals(address, displayAddress(context))) {
+            if (!tickHandler.hasCallbacks(refreshAfterSample)) {
+                tickHandler.postDelayed(refreshAfterSample, 200);
+            }
+        }
+    }
+
+    private String displayAddress(Context c) {
+        return showLegacy ? null : PenTarget.historyAddress(c);
+    }
 
     /** 遮罩上的文案不是装饰品：点它就打开设备选择框，选完这一层立刻重画 */
     private Runnable pick() {
@@ -80,18 +141,35 @@ public class HistoryFragment extends Fragment {
 
     public void refresh() {
         if (trend == null) return;
-        android.content.Context c = requireContext();
+        tickHandler.removeCallbacks(refreshAfterSample);
+        Context c = requireContext();
+        String activeAddress = PenTarget.historyAddress(c);
+        hasLegacy = Samples.hasLegacyData(c);
+        if (!hasLegacy) showLegacy = false;
+        String nextAddress = displayAddress(c);
+        if (renderedDay == null || !Objects.equals(address, nextAddress)) {
+            open.clear();
+            // 补齐旧数据库中的周期，新收到的低电量读数会在写入时归档。
+            Samples.sealCompleted(c, nextAddress);
+        }
+        address = nextAddress;
+        renderedDay = LocalDate.now();
+        renderedSample = State.sampleVersion;
+        renderedMask = State.shouldMask();
+        historyScope.setVisibility(activeAddress != null && hasLegacy ? View.VISIBLE : View.GONE);
+        historyScope.setText(showLegacy ? R.string.history_show_pen : R.string.history_show_legacy);
 
-        // 先封存再画：图上的分隔线、明细里的分组标题、以及「第 n 周期」的编号都读同一份封存表
-        Samples.sealCompleted(c);
-        reloadCycle();
-        drawTrend(chartPoints(c));
-
-        int daysWithData = History.countDays(c);
-        summary.setText(getString(R.string.overview_summary, DAYS, daysWithData)
-                + NL + getString(R.string.overview_sampling_note));
+        sealedNow = Samples.sealed(c, address);
+        showRuntime(Samples.cycle(c, address, DAYS, History.lastFullTs(c, address)));
+        applyMasks();
+        List<Samples.Point> points = chartPoints(c);
+        drawTrend(points);
+        String window = getString(R.string.overview_summary, DAYS, points.size());
+        if (address == null && hasLegacy) window = getString(R.string.history_legacy) + NL + window;
+        summary.setText(window + NL + getString(R.string.overview_sampling_note));
 
         adapter.submit(buildRows(c));
+        if (isResumed()) schedule();
     }
 
     /**
@@ -113,7 +191,7 @@ public class HistoryFragment extends Fragment {
         String today = History.lastDays(1)[0];
         for (String date : History.lastDays(DAYS)) {
             if (from != null && date.compareTo(from) < 0) continue;   // 更早的天已归入下面的分组
-            History.Day rec = History.get(c, date);
+            History.Day rec = History.get(c, address, date);
             if (from != null && date.equals(from) && rec != null && rec.tsMillis() <= boundary) {
                 rec = null;   // 那天的最后一次读数属于上一轮 ⇒ 新周期在这天还没有自己的读数
             }
@@ -140,13 +218,13 @@ public class HistoryFragment extends Fragment {
         String today = History.lastDays(1)[0];
         while (!d.isBefore(first)) {
             String date = d.format(DF);
-            long ds = startOfDay(d.atStartOfDay(ZONE).toInstant().toEpochMilli());
-            long from = Math.max(ds, s.startTs), to = Math.min(ds + 86_399_999L, s.endTs);
-            Samples.Point p = Samples.lastBetween(c, from, to);
-            int cnt = Samples.countBetween(c, from, to);
+            long ds = startOfDay(d);
+            long from = Math.max(ds, s.startTs), to = Math.min(startOfDay(d.plusDays(1)) - 1, s.endTs);
+            Samples.Point p = Samples.lastBetween(c, address, from, to);
+            int cnt = Samples.countBetween(c, address, from, to);
             if (p == null) {
                 // 采样按条数截断，老周期的点可能已经掉了 ⇒ 退回到按天表，只要那条记录落在本窗口内
-                History.Day h = History.get(c, date);
+                History.Day h = History.get(c, address, date);
                 if (h != null && h.tsMillis() >= from && h.tsMillis() <= to) {
                     p = new Samples.Point(h.tsMillis(), h.pct);
                     cnt = h.count;
@@ -160,7 +238,7 @@ public class HistoryFragment extends Fragment {
     }
 
     private static java.time.LocalDate day(long ms) {
-        return Instant.ofEpochMilli(ms).atZone(ZONE).toLocalDate();
+        return Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     private static final String NL = String.valueOf((char) 10);
@@ -175,13 +253,13 @@ public class HistoryFragment extends Fragment {
      */
     private List<Samples.Point> chartPoints(android.content.Context c) {
         java.util.TreeMap<String, Samples.Point> byDay = new java.util.TreeMap<>();
-        for (Samples.Point p : Samples.recent(c, DAYS)) {
+        for (Samples.Point p : Samples.recent(c, address, DAYS)) {
             String day = dayOf(p.ts);
             Samples.Point kept = byDay.get(day);
             if (kept == null || p.ts > kept.ts) byDay.put(day, p);
         }
         for (String date : History.lastDays(DAYS)) {
-            History.Day d = History.get(c, date);
+            History.Day d = History.get(c, address, date);
             if (d == null) continue;
             long ts = d.tsMillis();
             if (ts > 0) byDay.put(date, new Samples.Point(ts, d.pct));
@@ -189,7 +267,6 @@ public class HistoryFragment extends Fragment {
         return new ArrayList<>(byDay.values());
     }
 
-    private static final java.time.ZoneId ZONE = java.time.ZoneId.systemDefault();
     private static final DateTimeFormatter DF = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter DAY_LABEL = DateTimeFormatter.ofPattern("MM-dd");
     /**
@@ -200,17 +277,37 @@ public class HistoryFragment extends Fragment {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private static String dayOf(long ms) {
-        return java.time.Instant.ofEpochMilli(ms).atZone(ZONE).toLocalDate().format(DF);
+        return day(ms).format(DF);
     }
 
-    private static long startOfDay(long ms) {
-        // 注意：不要用 LocalDate.ofInstant(...) —— 它在 android.jar 里有声明，
-        // 但这台 MIUI 14 / API 33 的运行时没有该方法，会 NoSuchMethodError 闪退（2.6.2 实机踩过）。
-        return java.time.Instant.ofEpochMilli(ms).atZone(ZONE)
-                .toLocalDate().atStartOfDay(ZONE).toInstant().toEpochMilli();
+    private static long startOfDay(LocalDate day) {
+        return day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
 
-    /** 折线只连真实采到的点：断口如实留着，不插值、不补线（常驻已移除，采样仅在前台） */
+    static List<List<Samples.Point>> trendSegments(List<Samples.Point> points) {
+        List<List<Samples.Point>> segments = new ArrayList<>();
+        List<Samples.Point> segment = null;
+        LocalDate previous = null;
+        for (Samples.Point point : points) {
+            LocalDate date = day(point.ts);
+            if (previous == null || date.isAfter(previous.plusDays(1))) {
+                segment = new ArrayList<>();
+                segments.add(segment);
+            }
+            segment.add(point);
+            previous = date;
+        }
+        return segments;
+    }
+
+    private static float chartX(LocalDate first, long time) {
+        LocalDate date = day(time);
+        long midnight = startOfDay(date);
+        long dayLength = startOfDay(date.plusDays(1)) - midnight;
+        return (date.toEpochDay() - first.toEpochDay()) + (time - midnight) / (float) dayLength;
+    }
+
+    /** 每个连续的日历日区段单独绘制，缺数据的日期留空。 */
     private void drawTrend(List<Samples.Point> pts) {
         trend.getDescription().setEnabled(false);
         trend.getLegend().setEnabled(false);
@@ -256,24 +353,28 @@ public class HistoryFragment extends Fragment {
         }
 
         // x 轴单位 = 距首日零点的天数（一天一个点 ⇒ 点落在当天最后一次读数的真实时刻上）
-        final long day0 = startOfDay(pts.get(0).ts);
+        LocalDate day0 = day(pts.get(0).ts);
         final long lastTs = pts.get(pts.size() - 1).ts;
-        List<Entry> es = new ArrayList<>();
-        for (Samples.Point p : pts) es.add(new Entry((p.ts - day0) / 86_400_000f, p.pct));
-
-        LineDataSet ds = new LineDataSet(es, null);
-        ds.setMode(LineDataSet.Mode.LINEAR);
-        ds.setColor(primary);
-        ds.setLineWidth(2.2f);
-        ds.setCircleColor(primary);
-        ds.setCircleRadius(2.6f);
-        ds.setCircleHoleRadius(1.1f);
-        ds.setCircleHoleColor(card);
-        ds.setDrawValues(false);
-        ds.setDrawFilled(true);
-        ds.setFillColor(primary);
-        ds.setFillAlpha(38);
-        trend.setData(new LineData(ds));
+        List<ILineDataSet> sets = new ArrayList<>();
+        for (List<Samples.Point> segment : trendSegments(pts)) {
+            List<Entry> entries = new ArrayList<>();
+            for (Samples.Point p : segment) entries.add(new Entry(chartX(day0, p.ts), p.pct));
+            LineDataSet ds = new LineDataSet(entries, null);
+            ds.setAxisDependency(YAxis.AxisDependency.RIGHT);
+            ds.setMode(LineDataSet.Mode.LINEAR);
+            ds.setColor(primary);
+            ds.setLineWidth(2.2f);
+            ds.setCircleColor(primary);
+            ds.setCircleRadius(2.6f);
+            ds.setCircleHoleRadius(1.1f);
+            ds.setCircleHoleColor(card);
+            ds.setDrawValues(false);
+            ds.setDrawFilled(entries.size() > 1);
+            ds.setFillColor(primary);
+            ds.setFillAlpha(38);
+            sets.add(ds);
+        }
+        trend.setData(new LineData(sets));
 
         // 完整周期的两端各画一条竖线：起点 = 读到 100% 那刻，终点 = 其后第一次 ≤10% 那刻。
         // 进行中的那一轮只画起点 —— 终点还不存在，画了就是撒谎。
@@ -287,20 +388,21 @@ public class HistoryFragment extends Fragment {
         if (cyStart > 0) addBoundary(x, cyStart, day0, primary);
 
         x.setAxisMinimum(0f);
-        x.setAxisMaximum(Math.max(1f, (lastTs - day0) / 86_400_000f));
-        x.setLabelCount((int) Math.min(7f, Math.max(2f, (lastTs - day0) / 86_400_000f + 1)), false);
+        float lastX = chartX(day0, lastTs);
+        x.setAxisMaximum(Math.max(1f, lastX));
+        x.setLabelCount((int) Math.min(7f, Math.max(2f, lastX + 1)), false);
         x.setValueFormatter(new ValueFormatter() {
             @Override public String getFormattedValue(float days) {
-                return DAY_LABEL.format(java.time.Instant.ofEpochMilli(
-                        day0 + (long) (days * 86_400_000L)).atZone(ZONE).toLocalDate());
+                return DAY_LABEL.format(day0.plusDays(Math.round(days)));
             }
         });
+        trend.notifyDataSetChanged();
         trend.invalidate();
     }
 
     /** 一条周期边界竖线；时刻落在可视窗口左边之外就不画（老周期的端点可能已在 30 天窗口外） */
-    private static void addBoundary(XAxis axis, long ms, long day0, int primary) {
-        float xp = (ms - day0) / 86_400_000f;
+    private static void addBoundary(XAxis axis, long ms, LocalDate day0, int primary) {
+        float xp = chartX(day0, ms);
         if (xp < 0f) return;
         com.github.mikephil.charting.components.LimitLine l =
                 new com.github.mikephil.charting.components.LimitLine(xp);
@@ -313,27 +415,21 @@ public class HistoryFragment extends Fragment {
     /**
      * 与系统时钟同步地刷新"本**轮**已运行"。
      *
-     * 分工是刻意的：显示跟秒针走（纯算术，不查库），查库每分钟才回一次 ——
-     * 因为 `Samples.cycle()` 是 SQLite 查询，按秒查它既没必要也白耗电。
-     * 回库的那一次才可能带来新事实：又读到 100% ⇒ 开新一轮；读到 ≤10% ⇒ 本轮定格。
-     *
-     * 计时口径本身没动，也禁止动（项目约定）：时长 = 当前时刻 − 本轮起始时刻。
+     * 秒级刷新只重算时长；新读数和日期改变时才重新读历史。
      */
     private final android.os.Handler tickHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private long cyStart, cyEnd;              // 本轮端点；cyEnd <= 0 ⇒ 还没结束
     private boolean cyManual;                 // 终点是手动收尾（而不是读到 ≤10%）
-    private long lastDbMs;                    // 上次真正查库的时刻
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
-            android.content.Context c = getContext();
-            if (c == null || !isResumed()) return;
-            if (cyStart > 0 && cyEnd <= 0) renderRuntime();               // 跟着秒针走
-            if (System.currentTimeMillis() - lastDbMs >= 60_000L) {
-                reloadCycle();                                            // 内含 schedule()
+            if (trend == null || !isResumed()) return;
+            if (!LocalDate.now().equals(renderedDay)) {
+                refresh();
                 return;
             }
+            if (cyStart > 0 && cyEnd <= 0) renderDuration();
             schedule();
         }
     };
@@ -347,24 +443,13 @@ public class HistoryFragment extends Fragment {
         tickHandler.postDelayed(ticker, period - (now % period));
     }
 
-    /** 查库 → 刷新端点与显示 → 重新排班 */
-    private void reloadCycle() {
-        android.content.Context c = getContext();
-        if (c == null) return;
-        lastDbMs = System.currentTimeMillis();
-        sealedNow = Samples.sealed(c);
-        showRuntime(Samples.cycle(c, DAYS, History.lastFullTs(c)));
-        applyMasks();          // 标签要按"本轮还在不在计时"定，所以放在拿到端点之后
-        schedule();
-    }
-
     /**
      * 概览卡的遮罩标签跟着本轮状态走：还在计时就不能写"已停止记录"——
      * 用户看到的数字明明在涨（10-14 指出这条自相矛盾）。
      */
     private void applyMasks() {
         if (boxTrend == null) return;
-        if (!State.shouldMask()) {
+        if (!State.shouldMask() || (address == null && hasLegacy)) {
             Disabled.clear(boxTrend); Disabled.clear(boxDetail);
             return;
         }
@@ -382,11 +467,11 @@ public class HistoryFragment extends Fragment {
         renderRuntime();
     }
 
-    /** 只画，不查库：秒级刷新走的也是这里 */
     private void renderRuntime() {
+        renderDuration();
+        boolean editable = address != null && !State.shouldMask();
         if (cyStart <= 0) {
-            runtime.setText(R.string.runtime_none);
-            if (State.shouldMask()) {
+            if (!editable) {
                 Links.plain(runtimeHint, getString(R.string.runtime_hint_none));
             } else {
                 Links.bind(runtimeHint, getString(R.string.runtime_hint_none),
@@ -395,21 +480,18 @@ public class HistoryFragment extends Fragment {
             return;
         }
         boolean done = cyEnd > 0;
-        long endMs = done ? cyEnd : System.currentTimeMillis();   // 没结束 ⇒ 就是"现在减起点"（项目约定）
-        runtime.setText(getString(done ? R.string.runtime_done : R.string.runtime_running)
-                + " " + humanDuration(endMs - cyStart));
         String started = TS_FMT.format(ts(cyStart));
         if (done) {
             String hint = getString(cyManual ? R.string.runtime_hint_done_manual
                                              : R.string.runtime_hint_done,
                     started, TS_FMT.format(ts(cyEnd)));
-            if (State.shouldMask()) {
+            if (!editable) {
                 Links.plain(runtimeHint, hint);
             } else {
                 Links.bind(runtimeHint, hint,
                         getString(R.string.link_start_cycle), Links.INLINE, this::confirmStartCycle);
             }
-        } else if (State.shouldMask()) {
+        } else if (!editable) {
             // 遮罩下不挂可点词：设备不是验证型号时，"结束本轮"没有意义
             Links.plain(runtimeHint, getString(R.string.runtime_hint_running, started));
         } else {
@@ -418,9 +500,21 @@ public class HistoryFragment extends Fragment {
         }
     }
 
+    private void renderDuration() {
+        if (cyStart <= 0) {
+            runtime.setText(R.string.runtime_none);
+            return;
+        }
+        boolean done = cyEnd > 0;
+        long endMs = done ? cyEnd : System.currentTimeMillis();
+        runtime.setText(getString(done ? R.string.runtime_done : R.string.runtime_running)
+                + " " + humanDuration(endMs - cyStart));
+    }
+
     /** 上一轮结束后只充了一部分就想用：不等下一次 100%，从现在起另开一轮 */
     private void confirmStartCycle() {
-        if ((cyStart > 0 && cyEnd <= 0) || State.shouldMask()) return;
+        String device = address;
+        if (device == null || (cyStart > 0 && cyEnd <= 0) || State.shouldMask()) return;
         android.content.Context c = getContext();
         if (c == null) return;
         new MaterialAlertDialogBuilder(c)
@@ -428,7 +522,9 @@ public class HistoryFragment extends Fragment {
                 .setMessage(R.string.dlg_start_body)
                 .setNegativeButton(R.string.dlg_cancel, null)
                 .setPositiveButton(R.string.dlg_start_ok, (d, w) -> {
-                    Samples.startNow(c, DAYS);
+                    if (device.equals(displayAddress(c)) && !State.shouldMask()) {
+                        Samples.startNow(c, device, DAYS);
+                    }
                     refresh();
                 })
                 .show();
@@ -436,7 +532,8 @@ public class HistoryFragment extends Fragment {
 
     /** 电量没到 10% 但要去充电时，可以提前把本轮封存；下一次读到 100% 自然开新一轮 */
     private void confirmEndCycle() {
-        if (cyStart <= 0 || cyEnd > 0 || State.shouldMask()) return;
+        String device = address;
+        if (device == null || cyStart <= 0 || cyEnd > 0 || State.shouldMask()) return;
         android.content.Context c = getContext();
         if (c == null) return;
         new MaterialAlertDialogBuilder(c)
@@ -444,7 +541,9 @@ public class HistoryFragment extends Fragment {
                 .setMessage(R.string.dlg_end_body)
                 .setNegativeButton(R.string.dlg_cancel, null)
                 .setPositiveButton(R.string.dlg_end_ok, (d, w) -> {
-                    Samples.endNow(c, DAYS);
+                    if (device.equals(displayAddress(c)) && !State.shouldMask()) {
+                        Samples.endNow(c, device, DAYS);
+                    }
                     refresh();
                 })
                 .show();
@@ -467,13 +566,14 @@ public class HistoryFragment extends Fragment {
     }
 
     private void confirmClear() {
+        String selected = address;
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.dlg_clear_title)
                 .setMessage(R.string.dlg_clear_body)
                 .setNegativeButton(R.string.dlg_cancel, null)
                 .setPositiveButton(R.string.dlg_clear_ok, (d, w) -> {
-                    History.clear(requireContext());
-                    Samples.clear(requireContext());   // 两张表一起清，否则曲线与明细对不上
+                    Samples.clear(requireContext(), selected);
+                    History.clear(requireContext(), selected);
                     refresh();
                 })
                 .show();
