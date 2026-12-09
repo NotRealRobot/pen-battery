@@ -20,7 +20,7 @@
 |---|---|
 | Android | 设备需 Android 13（API 33）及以上；`minSdk` 与 `targetSdk` 均为 33。 |
 | JDK | 17 及以上（`compileOptions` 面向 17，AGP 9.4.1 要求如此）。 |
-| Android SDK | 任意较新的 platform 即可；工程设定 `compileSdk 37`。 |
+| Android SDK | Platform 37.0 与 Build Tools 36.0.0。 |
 | Gradle | 不需要安装，`gradle-app/` 下的 wrapper 会拉取 9.6.0。 |
 
 Gradle 工程根目录是 **`gradle-app/`**，不是仓库根目录。Android Studio 直接打开该文件夹即可。
@@ -84,8 +84,8 @@ cp keystore.properties.example keystore.properties   # 然后填写
 以及系统只报 `zh-Hant`（不带地区）时兜底的 `values-b+zh+Hant/` —— 兜底用字依台湾惯例，
 那是 AOSP 给 `zh-Hant` 的默认地区。
 
-- 五份文件键集必须完全一致；`tools/check_strings.py` 会核对键名与格式化参数，并已接进推前流程。
-  少一个键，那一行会在该语言界面里静默掉回英文。
+- 五份文件的资源键和格式化参数须一致。在仓库根目录运行 `python3 tools/check_strings.py`。
+  GitHub Actions 会执行同样的检查，并运行 Debug 构建、单元测试和 Lint。
 - 用词按各地区自己的习惯：台湾用 裝置／應用程式／資料／逾時／備援／週一，香港用 數據／超時／
   後備／星期一，大陆用 设备／应用／记录。不要把一种中文的写法直接套到另一种上。
 - 只进 logcat 的文字故意保留中文：那是排障输出，不该跟着界面语言变。

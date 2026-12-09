@@ -36,15 +36,18 @@ import com.google.android.material.snackbar.Snackbar;
 public class MainActivity extends AppCompatActivity {
 
     private PenGatt ownGatt;                  // 全进程唯一一条 GATT
+    private String sessionAddress;
+    private boolean foreground;
+    private String exportAddress;
     private BottomNavigationView nav;
     private int lastTab = R.id.nav_battery;      // "设置"不是页面，弹完要回到原来那一页
-    private boolean pickShown;              // 未定目标时只提醒一次
     private boolean prompted;              // 本次"没定下设备"只弹一次提示条
+    private Snackbar targetPrompt;
     private static final long NO_TARGET_MS = 8_000L;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable noTargetPrompt = new Runnable() {
         @Override public void run() {
-            if (State.btOn && !State.hasTarget) promptPick();
+            if (foreground && State.btOn && !State.hasTarget) promptPick();
         }
     };
     /**
@@ -54,7 +57,10 @@ public class MainActivity extends AppCompatActivity {
     private final BroadcastReceiver btState = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             int st = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
-            if (st == BluetoothAdapter.STATE_ON || st == BluetoothAdapter.STATE_OFF) syncMode();
+            if (st == BluetoothAdapter.STATE_ON || st == BluetoothAdapter.STATE_OFF
+                    || android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(i.getAction())) {
+                syncMode();
+            }
         }
     };
 
@@ -66,8 +72,10 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<Intent> exportLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
                 Intent d = r.getData();
+                String address = exportAddress;
+                exportAddress = null;
                 if (r.getResultCode() != RESULT_OK || d == null || d.getData() == null) return;
-                String msg = ExportHelper.write(this, d.getData());
+                String msg = ExportHelper.write(this, d.getData(), address);
                 Snackbar.make(findViewById(R.id.container), msg, Snackbar.LENGTH_LONG).show();
             });
 
@@ -84,22 +92,9 @@ public class MainActivity extends AppCompatActivity {
                         }
                     });
 
-    private final PenGatt.Sink sink = new PenGatt.Sink() {
-        @Override public void onPct(int pct, String source) {
-            History.record(MainActivity.this, pct);
-            Samples.record(MainActivity.this, pct);      // 曲线与运行时长的数据源
-            State.pct = pct;
-            State.source = source;
-            State.lastTime = now();
-            State.fire();
-        }
-        @Override public void onStatus(String text) { State.status = text; State.fire(); }
-        @Override public void onConnected(boolean c) { State.connected = c; State.fire(); }
-        @Override public void onSubscription(boolean level) { State.levelSub = level; State.fire(); }
-    };
-
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (b != null) exportAddress = b.getString("exportAddress");
         setContentView(R.layout.activity_main);
 
         nav = findViewById(R.id.nav);
@@ -111,6 +106,11 @@ public class MainActivity extends AppCompatActivity {
                     .replace(R.id.container, fBattery).commit();
         }
         requestPermsIfNeeded();
+    }
+
+    @Override protected void onSaveInstanceState(@NonNull Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("exportAddress", exportAddress);
     }
 
     /** 四种可选界面语言：tag 用 BCP 47，名字各用其本身的写法 */
@@ -249,9 +249,12 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onStart() {
         super.onStart();
+        foreground = true;
         try {
-            registerReceiver(btState, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
-                    Context.RECEIVER_NOT_EXPORTED);
+            // 两个动作都是系统保护广播，发送者可能是独立的蓝牙进程。
+            IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+            filter.addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+            registerReceiver(btState, filter, Context.RECEIVER_EXPORTED);
         } catch (Exception ignore) { }
     }
 
@@ -261,13 +264,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override protected void onStop() {
+        foreground = false;
+        clearTargetPrompt();
+        stopSession();
+        showStatus(R.string.gatt_stopped);
         try { unregisterReceiver(btState); } catch (Exception ignore) { }
         super.onStop();
-    }
-
-    @Override protected void onDestroy() {
-        if (ownGatt != null) { ownGatt.stop(); ownGatt = null; }
-        super.onDestroy();
     }
 
     // ---------------------------------------------------- 权限
@@ -277,7 +279,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void requestPermsIfNeeded() {
-        if (hasBtPerm()) { syncMode(); return; }
+        if (hasBtPerm()) return;
         permLauncher.launch(new String[]{Manifest.permission.BLUETOOTH_CONNECT});
     }
 
@@ -311,39 +313,91 @@ public class MainActivity extends AppCompatActivity {
     }
     /** 应用在前台期间维持唯一一条 GATT 连接；断线由 PenGatt 按退避策略自动重连 */
     void syncMode() {
-        if (!hasBtPerm()) { State.status = getString(R.string.status_idle); State.fire(); return; }
+        if (!foreground) return;
         BluetoothAdapter ad = adapter();
         State.btOn = ad != null && ad.isEnabled();
-        if (!State.btOn) {                      // 蓝牙没开 ⇒ 这条提示优先于"未连接"
+        boolean allowed = hasBtPerm();
+        if (!allowed || !State.btOn) {
+            clearTargetPrompt();
+            stopSession();
+            State.hasTarget = false;
             State.supported = false;
-            if (ownGatt != null) { ownGatt.stop(); ownGatt = null; }
-            State.connected = false; State.levelSub = false;
-            State.status = getString(R.string.status_bt_off);
-            State.fire();
+            showStatus(allowed ? R.string.status_bt_off : R.string.gatt_no_perm);
             return;
         }
-        State.hasTarget = PenTarget.resolve(this) != null;
+        String address = PenTarget.resolve(this);
+        State.hasTarget = address != null;
         if (!State.hasTarget) {
             // 还没定下设备：不遮罩、不立刻打扰；电量条照旧显示"加载中"，
             // 等 8 秒还没连上才弹一次提示条（用户 10-14 定的节奏）。
+            stopSession();
             State.supported = false;
-            State.status = getString(R.string.status_no_target); State.fire();
-            if (!prompted) ui.postDelayed(noTargetPrompt, NO_TARGET_MS);
+            showStatus(R.string.status_no_target);
+            if (!prompted && !ui.hasCallbacks(noTargetPrompt)) ui.postDelayed(noTargetPrompt, NO_TARGET_MS);
             return;
         }
-        ui.removeCallbacks(noTargetPrompt); prompted = false;   // 定下来了 ⇒ 下次再丢还得重新提醒
+        clearTargetPrompt();
         State.supported = PenTarget.isSupported(this);
         if (!State.supported) {
-            // 不是这支笔 ⇒ 根本不发起 GATT：连了也读不到，还可能把别的设备的数值写进记录
-            if (ownGatt != null) { ownGatt.stop(); ownGatt = null; }
-            State.connected = false; State.levelSub = false; State.pct = -1;
-            State.source = ""; State.lastTime = "";
-            State.status = getString(R.string.status_unsupported);   // 只说现状；可点词交给遮罩里那一个
-            State.fire();
+            stopSession();
+            showStatus(R.string.status_unsupported);
             return;
         }
-        if (ownGatt == null) ownGatt = new PenGatt(this, sink);
+        if (address.equals(sessionAddress)) {
+            ownGatt.start();
+            return;
+        }
+        stopSession();
+        if (!BluetoothAdapter.checkBluetoothAddress(address)) {
+            showStatus(R.string.gatt_bad_addr);
+            return;
+        }
+        sessionAddress = address;
+        ownGatt = new PenGatt(this, ad.getRemoteDevice(address), new PenGatt.Sink() {
+            @Override public void onPct(int pct, int sourceRes) {
+                History.record(MainActivity.this, address, pct);
+                Samples.record(MainActivity.this, address, pct);
+                State.pct = pct;
+                State.source = getString(sourceRes);
+                State.lastTime = now();
+                State.sampleVersion++;
+                State.fire();
+            }
+            @Override public void onStatus(int res, Object... args) { showStatus(res, args); }
+            @Override public void onConnected(boolean connected) {
+                State.connected = connected;
+                State.fire();
+            }
+            @Override public void onSubscription(boolean level) {
+                State.levelSub = level;
+                State.fire();
+            }
+        });
         ownGatt.start();
+    }
+
+    private void showStatus(int res, Object... args) {
+        State.statusRes = res;
+        State.status = getString(res, args);
+        State.fire();
+    }
+
+    private void stopSession() {
+        if (ownGatt != null) ownGatt.stop();
+        ownGatt = null;
+        sessionAddress = null;
+        State.connected = false;
+        State.levelSub = false;
+        State.pct = -1;
+        State.source = "";
+        State.lastTime = "";
+    }
+
+    private void clearTargetPrompt() {
+        ui.removeCallbacks(noTargetPrompt);
+        if (targetPrompt != null) targetPrompt.dismiss();
+        targetPrompt = null;
+        prompted = false;
     }
 
     /**
@@ -351,12 +405,12 @@ public class MainActivity extends AppCompatActivity {
      * 一次前台期只提醒一条，别刷屏。
      */
     private void promptPick() {
-        if (pickShown || prompted) return;
-        pickShown = true; prompted = true;
-        Snackbar.make(findViewById(R.id.container), R.string.status_no_target,
+        if (prompted) return;
+        prompted = true;
+        targetPrompt = Snackbar.make(findViewById(R.id.container), R.string.status_no_target,
                         Snackbar.LENGTH_INDEFINITE)
-                .setAction(R.string.action_pick, v -> pickTarget(null))
-                .show();
+                .setAction(R.string.action_pick, v -> pickTarget(null));
+        targetPrompt.show();
     }
 
     /**
@@ -364,7 +418,6 @@ public class MainActivity extends AppCompatActivity {
      * `after` 给调用方刷新自己显示用（关于页选完要立刻换掉那一行）。
      */
     void pickTarget(@Nullable Runnable after) {
-        pickShown = false;
         if (!btOn()) {                 // 用户的逻辑：蓝牙都没开，就不该让他去挑一台"连不上"的设备
             askEnableBluetooth();
             return;
@@ -393,10 +446,13 @@ public class MainActivity extends AppCompatActivity {
     /** 下拉刷新：走本 Activity 持有的这条连接 */
     void refreshNow() {
         syncMode();   // 先重判权限/蓝牙/目标，否则下拉刷新只会转圈、状态文字不动
-        if (ownGatt != null) ownGatt.readNow("手动下拉刷新");
+        if (ownGatt != null) ownGatt.readNow();
     }
 
-    void exportHistory() { exportLauncher.launch(ExportHelper.buildIntent()); }
+    void exportHistory(String address) {
+        exportAddress = address;
+        exportLauncher.launch(ExportHelper.buildIntent());
+    }
 
     void toast(String s) {
         Snackbar.make(findViewById(R.id.container), s, Snackbar.LENGTH_SHORT).show();

@@ -19,7 +19,7 @@ Setup and conventions for anyone building or changing Pen Battery. The user-faci
 |---|---|
 | Android | 13 (API 33) or later on the device. `minSdk`/`targetSdk` are both 33. |
 | JDK | 17+ (`compileOptions` targets 17; AGP 9.4.1 requires it). |
-| Android SDK | any recent platform; the project sets `compileSdk 37`. |
+| Android SDK | Platform 37.0 and Build Tools 36.0.0. |
 | Gradle | don't install it — the wrapper in `gradle-app/` fetches 9.6.0. |
 
 The Gradle project root is **`gradle-app/`**, not the repository root. Android Studio can open that
@@ -89,9 +89,9 @@ Chinese in `values-zh-rTW/` (Taiwan), `values-zh-rHK/` (Hong Kong) and `values-b
 (the fallback used when the system reports `zh-Hant` without a region; it follows Taiwan usage,
 which is AOSP's default region for `zh-Hant`).
 
-- Key sets must stay identical across all five files; `tools/check_strings.py` checks keys and
-  format arguments and runs as part of the pre-push sequence. A missing key silently falls back
-  to English inside a translated UI.
+- Keep resource keys and format arguments consistent across all five files. Run
+  `python3 tools/check_strings.py` from the repository root. GitHub Actions runs the same check
+  alongside the debug build, unit tests and Lint.
 - Wording follows each region's own usage: 裝置 / 應用程式 / 資料 / 逾時 / 備援 / 週一 in Taiwan,
   數據 / 超時 / 後備 / 星期一 in Hong Kong, 设备 / 应用 / 记录 in the mainland. Don't copy one
   Chinese variant over another.

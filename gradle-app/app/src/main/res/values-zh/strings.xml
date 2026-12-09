@@ -25,6 +25,9 @@
     <string name="recorded_days">记录天数</string>
     <string name="no_record">无记录</string>
 
+    <string name="history_show_legacy">查看旧版历史</string>
+    <string name="history_show_pen">查看所选触控笔历史</string>
+    <string name="history_legacy">旧版历史 · 未分配设备</string>
     <string name="btn_export">导出到…</string>
     <string name="btn_clear">清空记录</string>
     <string name="btn_copy_diag">复制诊断信息</string>
@@ -53,7 +56,7 @@
     <string name="overview_summary">最近 %1$d 天有记录 %2$d 天</string>
     <string name="overview_sampling_note">曲线只在应用打开时采样，断口即真实的无数据时段</string>
     <string name="runtime_none">尚无本轮数据</string>
-    <string name="runtime_hint_none">读到 100% 或手动开始后计时</string>
+    <string name="runtime_hint_none" formatted="false">读到 100% 或手动开始后计时</string>
     <string name="runtime_done">本轮运行时长</string>
     <string name="runtime_running">本轮已运行</string>
     <string name="runtime_hint_done">%1$s → %2$s · 已进入低电量</string>
@@ -62,14 +65,14 @@
     <string name="link_end_cycle">结束本轮</string>
     <string name="link_start_cycle">开始新一轮</string>
 
-    <string name="dlg_clear_title">清空全部记录？</string>
-    <string name="dlg_clear_body">将删除所有历史电量记录，且不可恢复。</string>
+    <string name="dlg_clear_title">清空当前历史？</string>
+    <string name="dlg_clear_body">将删除当前显示的历史电量记录，且不可恢复。</string>
     <string name="dlg_clear_ok">清空</string>
     <string name="dlg_end_title">结束本轮？</string>
     <string name="dlg_end_body">本轮现在就结束，并保留在记录里；下一次读到 100% 时开始新的一轮。</string>
     <string name="dlg_end_ok">结束</string>
     <string name="dlg_start_title">开始新一轮？</string>
-    <string name="dlg_start_body">从现在起计时，直到读到 ≤10%、读到 100% 或手动结束。</string>
+    <string name="dlg_start_body" formatted="false">从现在起计时，直到读到 ≤10%、读到 100% 或手动结束。</string>
     <string name="dlg_start_ok">开始</string>
     <string name="dlg_cancel">取消</string>
 

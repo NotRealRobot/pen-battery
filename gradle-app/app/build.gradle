@@ -53,6 +53,10 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -63,4 +67,7 @@ dependencies {
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'   // 官方下拉刷新
     implementation 'com.github.Dimezis:BlurView:version-3.2.0'               // 毛玻璃（jitpack）
     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'                // 记录页趋势图（jitpack）
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
 }
