@@ -56,8 +56,7 @@ directly over GATT and records the readings locally.
 
 ## ⬇️ Installation
 
-Install the prebuilt package from this repository's **Releases** page: the asset `app-release.apk`
-attached to the newest tag (currently `v2.8.5`, versionCode 78). It is signed with the project's
+Install `app-release.apk` from the repository's [latest release](https://github.com/NotRealRobot/pen-battery/releases/latest). It is signed with the project's
 release key — signing certificate SHA-1 `4374fe36ebc1326bc9be2e338ecfaae675e6de3a` — and later
 releases use the same key, so updating in place keeps the recorded history.
 
@@ -90,9 +89,9 @@ floating navigation pill whose background is a real-time Gaussian blur of the co
 |---|---|
 | 🔋 Live level | Subscribes to Battery Level (`0x2A19`) and updates on notification, with a 60-second poll as fallback. |
 | ⏱️ Charge-cycle duration | Elapsed time from the last 100 % reading (or from the moment you start a cycle manually) to the first reading at or below 10 %, or until the cycle is ended manually. |
-| 📈 History | One point per day as a trend line with dashed cycle boundaries, plus a per-day table. Completed charge cycles are folded into expandable "Cycle n" groups; a day that closes one cycle and opens the next appears in both. |
-| 📤 Export | CSV through the system file picker. |
-| 🧹 Clear | Removes all stored records. |
+| 📈 History | Each pen has its own daily trend and table. The trend leaves gaps on days without data. Completed charge cycles are grouped in expandable rows. Records from older versions are available under **View previous history**. |
+| 📤 Export | Exports the displayed history to CSV through the system file picker. |
+| 🧹 Clear | Removes the records in the displayed history. |
 | 🗣️ Languages | English, Simplified Chinese and Traditional Chinese (Taiwan and Hong Kong); default follows the system, overridable in app and persisted by the platform. |
 | 🎨 Interface | Material 3 components, light and dark themes, floating navigation pill with a real-time Gaussian blur. |
 
@@ -111,15 +110,14 @@ The full declaration is [AndroidManifest.xml](gradle-app/app/src/main/AndroidMan
 
 ## 📱 Supported devices
 
-Verified on a Dell PN7522W stylus with a Xiaomi Pad 5 (Android 13 / API 33). The read path is not
-model-specific: any device exposing the Battery Service (`0x180F`) with a readable and notifiable
-Battery Level characteristic (`0x2A19`) is within scope, but only that pair has field data behind it.
+The app connects to the supported Dell PN7522W model and uses the standard Battery Service
+(`0x180F`) and Battery Level characteristic (`0x2A19`). This pairing was verified on a Xiaomi Pad 5
+running Android 13 (API 33).
 
-The target device is resolved at runtime: a previously selected device if it is still paired,
-otherwise a paired device whose name matches common stylus keywords, otherwise a selection dialog.
-For an unverified model, the level, trend, per-day details and data-source panels are covered by a
-"not supported" overlay and no GATT connection is attempted, so unverified values never enter the
-stored history.
+The app remembers a manual selection while the device remains paired. Automatic selection
+prefers a single supported pen over devices that only match a stylus keyword. When multiple
+supported pens are paired, choose the one you want to track. An unsupported selection shows a
+notice and leaves sampling disabled. Previously recorded history remains available.
 
 ## ⚠️ Limitations
 

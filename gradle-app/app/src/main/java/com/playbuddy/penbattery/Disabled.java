@@ -58,7 +58,7 @@ public final class Disabled {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         if (link == null || onTap == null) {
-            v.setText(label);
+            Links.plain(v, label);
             v.setClickable(false);
             v.setOnTouchListener((h, e) -> true);      // 只吞触摸，不响应：底下的停用组件不该复活
         } else {

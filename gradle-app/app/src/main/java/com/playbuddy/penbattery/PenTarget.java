@@ -23,6 +23,7 @@ public final class PenTarget {
     private static final String PREFS = "pen_target";
     private static final String K_MAC = "mac";
     private static final String K_NAME = "name";
+    private static final String K_MANUAL = "manual";
 
     /** 名字关键字（小写包含匹配）。列表里只有耳机和笔时，这一步就能定下来。 */
     private static final String[] KEYS = {"pn7522", "pen", "stylus", "wacom", "dell"};
@@ -36,9 +37,22 @@ public final class PenTarget {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** 用户选定或自动定下的地址；没有则 null */    /** 当前目标是不是本应用适配的型号 */
+    /** 当前目标是不是本应用适配的型号 */
     public static boolean isSupported(Context c) {
-        return name(c).toUpperCase(java.util.Locale.ROOT).contains(MODEL);
+        return isSupportedName(name(c));
+    }
+
+    private static boolean isSupportedName(String name) {
+        return name.toUpperCase(Locale.ROOT).contains(MODEL);
+    }
+
+    /** null 是升级前未按设备区分的历史。 */
+    static String historyAddress(Context c) {
+        return isSupported(c) ? address(c) : null;
+    }
+
+    static String storageSuffix(String address) {
+        return address == null ? "" : "_" + address.toUpperCase(Locale.ROOT).replace(':', '_');
     }
 
     public static String address(Context c) {
@@ -50,8 +64,8 @@ public final class PenTarget {
         return sp(c).getString(K_NAME, "");
     }
 
-    public static void save(Context c, String mac, String name) {
-        sp(c).edit().putString(K_MAC, mac).putString(K_NAME, name).apply();
+    private static void save(Context c, String mac, String name, boolean manual) {
+        sp(c).edit().putString(K_MAC, mac).putString(K_NAME, name).putBoolean(K_MANUAL, manual).apply();
     }
 
     /** 忘了写错、想换一支笔 */
@@ -66,7 +80,8 @@ public final class PenTarget {
         BluetoothAdapter a = bm == null ? null : bm.getAdapter();
         if (a == null || !a.isEnabled()) return out;
         try {
-            if (a.getBondedDevices() != null) out.addAll(a.getBondedDevices());
+            java.util.Set<BluetoothDevice> bonded = a.getBondedDevices();
+            if (bonded != null) out.addAll(bonded);
         } catch (SecurityException e) {
             // BLUETOOTH_CONNECT 被用户收回 ⇒ 没有候选，由调用方给提示
         }
@@ -77,43 +92,67 @@ public final class PenTarget {
      * 只认名字关键字。**故意不做**"列表里只有一台就用它"那种兜底 ——
      * 猜错的代价是连着别人的设备读不到东西、界面却显示"已选中"，比让用户点一次选择框难查得多。
      */
-    public static BluetoothDevice autoSelect(Context c) {
-        for (BluetoothDevice d : candidates(c)) {
-            String n = safeName(d).toLowerCase(Locale.ROOT);
-            for (String k : KEYS) if (n.contains(k)) return d;
+    private static BluetoothDevice autoSelect(List<BluetoothDevice> devices) {
+        List<String> names = new ArrayList<>(devices.size());
+        for (BluetoothDevice device : devices) names.add(safeName(device));
+        int index = autoSelectIndex(names);
+        return index < 0 ? null : devices.get(index);
+    }
+
+    static int autoSelectIndex(List<String> names) {
+        int supported = -1;
+        int match = -1;
+        int matches = 0;
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
+            if (isSupportedName(name)) {
+                if (supported >= 0) return -1;
+                supported = i;
+            }
+            String lower = name.toLowerCase(Locale.ROOT);
+            for (String key : KEYS) {
+                if (lower.contains(key)) {
+                    match = i;
+                    matches++;
+                    break;
+                }
+            }
         }
-        return null;
+        return supported >= 0 ? supported : (matches == 1 ? match : -1);
     }
 
     /** 设备地址（权限被收回时返回空串）——界面比对"当前选中"用 */
     public static String addressOf(BluetoothDevice d) { return safeAddr(d); }
 
     /**
-     * 解析出可用地址：本地记住的优先（但必须仍在配对列表里，否则视为选错/已解绑 ⇒ 重找），
-     * 其次自动定。都定不下来就返回 null，由界面提示用户点一次选择框。
+     * 保留仍配对的手选设备或受支持设备。升级前可能自动记住了其他设备，需要重新匹配。
      */
     public static String resolve(Context c) {
         String saved = address(c);
+        List<BluetoothDevice> devices = candidates(c);
         if (saved != null) {
-            if (isBonded(c, saved)) return saved;
-            clear(c);
+            for (BluetoothDevice device : devices) {
+                if (saved.equals(safeAddr(device)) && (isSupported(c) || sp(c).getBoolean(K_MANUAL, false))) {
+                    return saved;
+                }
+            }
         }
-        BluetoothDevice d = autoSelect(c);
-        if (d == null) return null;
-        return pick(c, d) ? address(c) : null;
+        BluetoothDevice selected = autoSelect(devices);
+        String addr = selected == null ? "" : safeAddr(selected);
+        if (addr.isEmpty()) {
+            if (saved != null) clear(c);
+            return null;
+        }
+        if (!addr.equals(saved)) save(c, addr, safeName(selected), false);
+        return addr;
     }
 
     /** 用户在列表里点定某台设备 ⇒ 记住它 */
     public static boolean pick(Context c, BluetoothDevice d) {
         String addr = safeAddr(d);
         if (addr.isEmpty()) return false;
-        save(c, addr, safeName(d));
+        save(c, addr, safeName(d), true);
         return true;
-    }
-
-    private static boolean isBonded(Context c, String mac) {
-        for (BluetoothDevice d : candidates(c)) if (mac.equals(safeAddr(d))) return true;
-        return false;
     }
 
     /** 列表项文案：名字 + 完整地址（10-16 用户指示不打码；名字或地址取不到时不留空档） */
