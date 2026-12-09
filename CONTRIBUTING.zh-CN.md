@@ -31,7 +31,11 @@ Gradle 工程根目录是 **`gradle-app/`**，不是仓库根目录。Android St
 cd gradle-app
 ./gradlew :app:assembleDebug          # Windows 使用 gradlew.bat :app:assembleDebug
 ./gradlew :app:assembleRelease        # 没有 keystore 时产物不签名，见下节
+./gradlew :app:testDebugUnitTest      # Robolectric 单元测试
 ```
+
+> Windows：单元测试要在**路径不含非 ASCII 字符**的检出目录里跑。工程路径含中文时测试 worker
+> 会报 `ClassNotFoundException`（构建与 Lint 不受影响，CI 在 Linux 上跑）。
 
 工程里有两处镜像设定，都可以安全改掉：
 

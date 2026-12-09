@@ -31,7 +31,12 @@ folder directly.
 cd gradle-app
 ./gradlew :app:assembleDebug          # Windows: gradlew.bat :app:assembleDebug
 ./gradlew :app:assembleRelease        # unsigned without a keystore, see below
+./gradlew :app:testDebugUnitTest      # Robolectric unit tests
 ```
+
+> Windows: run the unit tests from a checkout path **without non-ASCII characters**. The test
+> worker fails to load test classes (`ClassNotFoundException`) when the project path contains CJK
+> characters; builds and Lint are unaffected, and CI runs on Linux.
 
 Two mirror quirks are baked in, and both are safe to change:
 
