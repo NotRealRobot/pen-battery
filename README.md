@@ -31,6 +31,7 @@ never shows it.
 <summary>📖 Contents</summary>
 
 - [⬇️ Installation](#-installation)
+- [🆕 Latest release](#-latest-release)
 - [📸 Screenshots](#-screenshots)
 - [✨ Features](#-features)
 - [🔒 Permissions and privacy](#-permissions-and-privacy)
@@ -54,9 +55,21 @@ directly over GATT and records the readings locally.
 - English, Simplified Chinese and Traditional Chinese (Taiwan and Hong Kong), following the
   system language.
 
+## 🆕 Latest release
+
+**2.10.0 (84)** is the first public Kotlin/Compose release. It rebuilds the interface with
+Material 3 Expressive, introduces the Mineral Paper icon family, and keeps per-pen history,
+data migration, the GATT polling fallback and four-language support.
+
+- [Download `app-release.apk`](https://github.com/NotRealRobot/pen-battery/releases/download/v2.10.0/app-release.apk)
+- [Release notes](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) ·
+  [Changes since 2.9.0](https://github.com/NotRealRobot/pen-battery/compare/v2.9.0...v2.10.0)
+- Android 13+ · same signing key as 2.9.0 · in-place upgrades keep recorded history
+- SHA-256: `9edbe3bfec516cff3fccf57ea8513001c22bf6640e77be057185b737c3ca0e50`
+
 ## ⬇️ Installation
 
-Install `app-release.apk` from the repository's [latest release](https://github.com/NotRealRobot/pen-battery/releases/latest). It is signed with the project's
+Install `app-release.apk` from [v2.10.0](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) or the repository's [latest release](https://github.com/NotRealRobot/pen-battery/releases/latest). It is signed with the project's
 release key — signing certificate SHA-1 `4374fe36ebc1326bc9be2e338ecfaae675e6de3a` — and later
 releases use the same key, so updating in place keeps the recorded history.
 
@@ -76,7 +89,8 @@ release and for build-environment details.
 
 The interface uses **Material 3 Expressive**: warm mineral surfaces carry a restrained lime energy
 role and teal measurement role, the charge value uses the official Circular Wavy Progress
-Indicator, and navigation adapts from a phone bottom bar to a tablet navigation rail.
+Indicator, and navigation adapts from a phone bottom bar to a tablet navigation rail. The same
+Mineral Paper mark is used for the adaptive launcher icon, themed monochrome icon and in-app badge.
 
 | ☀️ Battery | ☀️ History |
 |:---:|:---:|

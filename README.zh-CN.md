@@ -29,6 +29,7 @@
 <summary>📖 目录</summary>
 
 - [📥 安装](#-安装)
+- [🆕 当前版本](#-当前版本)
 - [📸 界面截图](#-界面截图)
 - [✨ 功能](#-功能)
 - [🔒 权限与隐私](#-权限与隐私)
@@ -48,9 +49,20 @@
 - 目标设备在运行时选定，不在构建时固定；目前仅对 Dell PN7522W 完成验证。
 - 英文、简体中文与繁体中文（台湾／香港），默认跟随系统语言。
 
+## 🆕 当前版本
+
+**2.10.0 (84)** 是首个 Kotlin/Compose 公开版本。界面以 Material 3 Expressive 重建，
+启用 Mineral Paper 图标体系，同时保留按笔记录、数据迁移、GATT 轮询兜底与四语言支持。
+
+- [下载 `app-release.apk`](https://github.com/NotRealRobot/pen-battery/releases/download/v2.10.0/app-release.apk)
+- [发布说明](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) ·
+  [与 2.9.0 的差异](https://github.com/NotRealRobot/pen-battery/compare/v2.9.0...v2.10.0)
+- Android 13 及以上 · 与 2.9.0 同签名密钥 · 覆盖安装保留历史记录
+- SHA-256：`9edbe3bfec516cff3fccf57ea8513001c22bf6640e77be057185b737c3ca0e50`
+
 ## 📥 安装
 
-请从本仓库的[最新发布页](https://github.com/NotRealRobot/pen-battery/releases/latest)下载 `app-release.apk`。它由项目发布密钥签名，签名证书 SHA-1 为
+请从 [v2.10.0](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) 或本仓库的[最新发布页](https://github.com/NotRealRobot/pen-battery/releases/latest)下载 `app-release.apk`。它由项目发布密钥签名，签名证书 SHA-1 为
 `4374fe36ebc1326bc9be2e338ecfaae675e6de3a` —— 后续版本沿用同一把密钥，因此覆盖安装会保留已记录的历史。
 
 从源码构建：
@@ -68,6 +80,7 @@ release 签名与构建环境细节见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-C
 
 界面采用 **Material 3 Expressive**：暖中性矿物底色承载克制的青柠能量色与青色测量色，
 百分比使用官方 Circular Wavy Progress Indicator，导航在平板宽度下切换为 Navigation Rail。
+自适应启动图标、单色主题图标与应用内徽标使用同一套 Mineral Paper 标识。
 
 | ☀️ 电量页 | ☀️ 记录页 |
 |:---:|:---:|
