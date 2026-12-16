@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img"
+aria-labelledby="title desc">
+  <title id="title">Pen Battery</title>
+  <desc id="desc">Mineral Paper icon: a pine stylus with a lime battery charge on a paper field</desc>
+  <defs>
+    <clipPath id="tileClip">
+      <path d="M116,0 H396 A116,116 0 0 1 512 116 V396 A116,116 0 0 1 396 512 H116 A116,116 0 0 1 0 396 V116 A116,116 0 0 1 116 0 Z"/>
+    </clipPath>
+  </defs>
+  <path fill="#F4F1E8" d="M116,0 H396 A116,116 0 0 1 512 116 V396 A116,116 0 0 1 396 512 H116 A116,116 0 0 1 0 396 V116 A116,116 0 0 1 116 0 Z"/>
+  <g clip-path="url(#tileClip)">
+    <circle cx="341" cy="173" r="147" fill="#E2F0BF"/>
+    <circle cx="421" cy="115" r="89" fill="#D3ED91"/>
+  </g>
+  <g transform="translate(256 256) scale(0.92) rotate(36) translate(-256 -256)">
+    <path fill="#153A2E" d="M89,256 A15,15 0 0 1 104 241 C132,238 160,222 190,206 H424 A32,32 0 0 1 456 238 V274 A32,32 0 0 1 424 306 H190 C160,290 132,274 104,271 A15,15 0 0 1 89 256 Z"/>
+    <path fill="#102B22" d="M239,231 H373 A25,25 0 0 1 398 256 A25,25 0 0 1 373 281 H239 A25,25 0 0 1 214 256 A25,25 0 0 1 239 231 Z"/>
+    <path fill="#102B22" d="M401,240 H407 A7,7 0 0 1 414 247 V265 A7,7 0 0 1 407 272 H401 A7,7 0 0 1 394 265 V247 A7,7 0 0 1 401 240 Z"/>
+    <path fill="#C9EE78" d="M240,239 H333 A17,17 0 0 1 350 256 A17,17 0 0 1 333 273 H240 A17,17 0 0 1 223 256 A17,17 0 0 1 240 239 Z"/>
+    <path fill="#2E5A49" d="M342,218 H384 A6,6 0 0 1 390 224 A6,6 0 0 1 384 230 H342 A6,6 0 0 1 336 224 A6,6 0 0 1 342 218 Z"/>
+  </g>
+</svg>
