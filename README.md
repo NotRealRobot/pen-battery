@@ -1,11 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/Hero-dark.svg">
-  <img src="docs/images/Hero.svg" width="100%" alt="Pen Battery — a stylus drawn as a battery gauge">
-</picture>
-
-# 🔋 Pen Battery
+<h1 align="center"><img src="docs/images/AppIcon.svg" width="56" height="56" alt="Pen Battery icon" align="absmiddle"> Pen Battery</h1>
 
 **Reads a stylus battery level over Bluetooth LE on Android** — including on devices whose system UI
 never shows it.
@@ -13,10 +8,12 @@ never shows it.
 **English** · [简体中文](README.zh-CN.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Release: 2.10.0](https://img.shields.io/badge/release-2.10.0-3F6500)](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0)
 ![Android 13+](https://img.shields.io/badge/Android-13%2B-2d2d2d?logo=android&logoColor=8bc34a)
 ![Language: Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%C2%B7%20Material%203%20Expressive-7f52ff?logo=kotlin&logoColor=white)
 ![Network: none](https://img.shields.io/badge/INTERNET-never%20requested-4c1?logo=networkx&logoColor=white)
 ![Tracking: none](https://img.shields.io/badge/Analytics%20%C2%B7%20telemetry%20%C2%B7%20crash%20reporting-0-4c1)
+[![Android checks](https://github.com/NotRealRobot/pen-battery/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/NotRealRobot/pen-battery/actions/workflows/android.yml)
 
 </div>
 
