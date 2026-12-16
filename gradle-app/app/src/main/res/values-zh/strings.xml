@@ -7,13 +7,9 @@
     <string name="nav_history">记录</string>
     <string name="nav_about">关于</string>
 
-    <string name="pen_name">Dell PN7522W</string>
-    <string name="pen_connected">Dell PN7522W · 已连接</string>
-    <string name="pen_disconnected">Dell PN7522W · 未连接</string>
-
-    <string name="section_status">状态</string>
     <string name="section_overview">概览</string>
     <string name="section_detail">明细</string>
+    <string name="section_trend">30 天趋势</string>
     <string name="section_app">应用</string>
     <string name="section_device">设备</string>
     <string name="section_source">数据来源</string>
@@ -53,7 +49,7 @@
     <string name="note_accuracy">数值精度</string>
     <string name="note_accuracy_body">电量由笔固件上报（0–100），应用原样读取。</string>
 
-    <string name="overview_summary">最近 %1$d 天有记录 %2$d 天</string>
+    <string name="overview_summary">有记录的天数：%2$d / %1$d</string>
     <string name="overview_sampling_note">曲线只在应用打开时采样，断口即真实的无数据时段</string>
     <string name="runtime_none">尚无本轮数据</string>
     <string name="runtime_hint_none" formatted="false">读到 100% 或手动开始后计时</string>
@@ -81,11 +77,10 @@
     <string name="status_idle">尚未开始</string>
     <string name="status_not_connected">未连接</string>
     <string name="status_sleeping">未连接 · 请确认触控笔在使用中</string>
-    <string name="status_no_target">未连接到设备 · 点击选择</string>
+    <string name="status_no_target">未选择设备</string>
     <string name="status_unsupported">设备不适配</string>
     <string name="need_bt_first">请先打开蓝牙再选择设备</string>
     <string name="status_no_bonded">系统里没有已配对的蓝牙设备 · 请先在设置里配对</string>
-    <string name="action_pick">选择设备</string>
     <string name="action_switch_target">切换连接设备</string>
     <string name="dlg_pick_title">选择要读取电量的设备</string>
 
@@ -95,24 +90,21 @@
     <string name="status_bt_off">请打开蓝牙</string>
     <string name="disabled_stats">读数已冻结</string>
     <string name="disabled_trend">已停止记录</string>
-    <string name="disabled_detail">明细已冻结</string>
     <string name="disabled_source">此设备未验证</string>
     <string name="last_update">最后更新</string>
 
     <string name="foot_source">数据来源：BLE 电池服务 0x180F（0x2A19 电量）</string>
 
-    <string name="not_selected">未选择</string>
+    <string name="value_not_selected">未选择</string>
     <string name="none_yet">暂无</string>
     <string name="version_unavailable">版本信息不可用</string>
-    <string name="count_times">%1$d 次</string>
     <!-- 明细里已走完的周期会被折叠封存：标题 = 第 n 周期 + 起止时刻 -->
     <string name="cycle_sealed">第 %1$d 周期</string>
     <string name="cycle_range">%1$s – %2$s</string>
     <string name="cycle_range_manual">%1$s – %2$s · 手动结束</string>
     <string name="cycle_toggle">展开或收起该周期</string>
-    <string name="caret_collapsed">▸</string>
-    <string name="caret_expanded">▾</string>
-    <string name="count_days">%1$d 天</string>
+    <string name="state_expanded">已展开</string>
+    <string name="state_collapsed">已收起</string>
     <string name="dur_dhm">%1$d 天 %2$d 小时 %3$d 分</string>
     <string name="dur_hm">%1$d 小时 %2$d 分</string>
     <string name="dur_m">%1$d 分</string>

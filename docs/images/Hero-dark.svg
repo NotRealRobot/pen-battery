@@ -1,16 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="914" viewBox="0 0 1600 914" role="img" 
-aria-label="Pen Battery app icon on a lime glow background">
-<defs><radialGradient id="glow" cx="50%" cy="50%" r="40.00%">
-<stop offset="0" stop-color="#A8E63A" stop-opacity="0.24"/>
-<stop offset="1" stop-color="#A8E63A" stop-opacity="0"/>
-</radialGradient></defs>
-<rect width="1600" height="914" fill="#141218"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="914" viewBox="0 0 1600 914" role="img"
+aria-label="Pen Battery Mineral Paper icon on dark mineral canvas">
+<defs>
+  <radialGradient id="glow" cx="50%" cy="50%" r="40%">
+    <stop offset="0" stop-color="#B8E86B" stop-opacity="0.22"/>
+    <stop offset="1" stop-color="#B8E86B" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="tileClip">
+    <path d="M116,0 H396 A116,116 0 0 1 512 116 V396 A116,116 0 0 1 396 512 H116 A116,116 0 0 1 0 396 V116 A116,116 0 0 1 116 0 Z"/>
+  </clipPath>
+  <g id="mineral-mark">
+    <path fill="#F4F1E8" d="M116,0 H396 A116,116 0 0 1 512 116 V396 A116,116 0 0 1 396 512 H116 A116,116 0 0 1 0 396 V116 A116,116 0 0 1 116 0 Z"/>
+    <g clip-path="url(#tileClip)">
+      <circle cx="341" cy="173" r="147" fill="#E2F0BF"/>
+      <circle cx="421" cy="115" r="89" fill="#D3ED91"/>
+    </g>
+    <g transform="translate(256 256) scale(0.92) rotate(36) translate(-256 -256)">
+      <path fill="#153A2E" d="M89,256 A15,15 0 0 1 104 241 C132,238 160,222 190,206 H424 A32,32 0 0 1 456 238 V274 A32,32 0 0 1 424 306 H190 C160,290 132,274 104,271 A15,15 0 0 1 89 256 Z"/>
+      <path fill="#102B22" d="M239,231 H373 A25,25 0 0 1 398 256 A25,25 0 0 1 373 281 H239 A25,25 0 0 1 214 256 A25,25 0 0 1 239 231 Z"/>
+      <path fill="#102B22" d="M401,240 H407 A7,7 0 0 1 414 247 V265 A7,7 0 0 1 407 272 H401 A7,7 0 0 1 394 265 V247 A7,7 0 0 1 401 240 Z"/>
+      <path fill="#C9EE78" d="M240,239 H333 A17,17 0 0 1 350 256 A17,17 0 0 1 333 273 H240 A17,17 0 0 1 223 256 A17,17 0 0 1 240 239 Z"/>
+      <path fill="#2E5A49" d="M342,218 H384 A6,6 0 0 1 390 224 A6,6 0 0 1 384 230 H342 A6,6 0 0 1 336 224 A6,6 0 0 1 342 218 Z"/>
+    </g>
+  </g>
+</defs>
+<rect width="1600" height="914" fill="#101512"/>
 <rect width="1600" height="914" fill="url(#glow)"/>
-<circle cx="800.0" cy="457.0" r="310.0" fill="none" stroke="#A8E63A" stroke-opacity="0.18" stroke-width="2"/>
-<g transform="translate(490.0 147.0) scale(1.2109) translate(128.0 128.0) scale(0.50)" fill="none">
-  <path stroke="#A8E63A" stroke-width="34" stroke-linejoin="round" stroke-linecap="round" d="M256 64c-31 0-56 25-56 56v188l56 140 56-140V120c0-31-25-56-56-56z"/>
-  <path fill="#A8E63A" d="M214 320h84l-42 104z"/>
-  <path fill="#A8E63A" fill-opacity="0.28" d="M236 132h40a14 14 0 0 1 14 14v18a14 14 0 0 1 -14 14h-40a14 14 0 0 1 -14 -14v-18a14 14 0 0 1 14 -14z"/>
-  <path fill="#A8E63A" d="M236 192h40a14 14 0 0 1 14 14v18a14 14 0 0 1 -14 14h-40a14 14 0 0 1 -14 -14v-18a14 14 0 0 1 14 -14z"/>
-  <path fill="#A8E63A" d="M236 252h40a14 14 0 0 1 14 14v18a14 14 0 0 1 -14 14h-40a14 14 0 0 1 -14 -14v-18a14 14 0 0 1 14 -14z"/>
-</g></svg>
+<circle cx="800" cy="457" r="330" fill="none" stroke="#B8E86B" stroke-opacity="0.16" stroke-width="2"/>
+<g transform="translate(480 137) scale(1.25)">
+  <use href="#mineral-mark"/>
+</g>
+</svg>

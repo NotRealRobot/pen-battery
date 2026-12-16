@@ -13,13 +13,9 @@
     <string name="nav_history">History</string>
     <string name="nav_about">About</string>
 
-    <string name="pen_name">Dell PN7522W</string>
-    <string name="pen_connected">Dell PN7522W · Connected</string>
-    <string name="pen_disconnected">Dell PN7522W · Not connected</string>
-
-    <string name="section_status">Status</string>
     <string name="section_overview">Overview</string>
     <string name="section_detail">Details</string>
+    <string name="section_trend">30-day trend</string>
     <string name="section_app">App</string>
     <string name="section_device">Device</string>
     <string name="section_source">Data source</string>
@@ -60,7 +56,7 @@
     <string name="note_accuracy">Reading accuracy</string>
     <string name="note_accuracy_body">The pen firmware reports 0–100; the app reads it as-is.</string>
 
-    <string name="overview_summary">%2$d of the last %1$d days have records</string>
+    <string name="overview_summary">Calendar days with records: %2$d / %1$d</string>
     <string name="overview_sampling_note">The curve samples only while the app is open — a gap is a real no-data period</string>
     <string name="runtime_none">No round yet</string>
     <string name="runtime_hint_none" formatted="false">Timing starts at 100% or when you start it</string>
@@ -88,11 +84,10 @@
     <string name="status_idle">Not started</string>
     <string name="status_not_connected">Not connected</string>
     <string name="status_sleeping">Not connected · make sure the pen is in use</string>
-    <string name="status_no_target">No device · tap to choose</string>
+    <string name="status_no_target">No device selected</string>
     <string name="status_unsupported">Device not supported</string>
     <string name="need_bt_first">Turn on Bluetooth before choosing a device</string>
     <string name="status_no_bonded">No paired Bluetooth devices · pair one in Settings first</string>
-    <string name="action_pick">Choose device</string>
     <string name="action_switch_target">Switch device</string>
     <string name="dlg_pick_title">Choose the device to read</string>
 
@@ -103,25 +98,22 @@
     <string name="status_bt_off">Turn on Bluetooth</string>
     <string name="disabled_stats">Readings paused</string>
     <string name="disabled_trend">Recording stopped</string>
-    <string name="disabled_detail">History frozen</string>
     <string name="disabled_source">Not verified</string>
     <string name="last_update">Updated</string>
 
     <string name="foot_source">Source: BLE Battery service 0x180F (0x2A19 Level)</string>
 
     <!-- 原先硬编码在 Java 里的界面文案（不搬进来就会中英混杂） -->
-    <string name="not_selected">Not set</string>
+    <string name="value_not_selected">Not set</string>
     <string name="none_yet">None</string>
     <string name="version_unavailable">Unavailable</string>
-    <string name="count_times">%1$d reads</string>
     <!-- 明细里已走完的周期会被折叠封存：标题 = 第 n 周期 + 起止时刻 -->
     <string name="cycle_sealed">Cycle %1$d</string>
     <string name="cycle_range">%1$s – %2$s</string>
     <string name="cycle_range_manual">%1$s – %2$s · ended manually</string>
     <string name="cycle_toggle">Expand or collapse this cycle</string>
-    <string name="caret_collapsed">▸</string>
-    <string name="caret_expanded">▾</string>
-    <string name="count_days">%1$d days</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
     <string name="dur_dhm">%1$dd %2$dh %3$dm</string>
     <string name="dur_hm">%1$dh %2$dm</string>
     <string name="dur_m">%1$d min</string>

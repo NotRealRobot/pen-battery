@@ -1,15 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- C1「笔即电池」· 由图标生成器产出，改图形请改脚本后重跑 -->
+<!-- Mineral Paper: pine stylus with a battery-shaped recess and one lime charge block. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="512" android:viewportHeight="512">
-    <group android:scaleX="0.5" android:scaleY="0.5"
-        android:translateX="128.0" android:translateY="128.0">
-        <path android:pathData="M256 64c-31 0-56 25-56 56v188l56 140 56-140V120c0-31-25-56-56-56z" android:strokeColor="#FF3E7D00"
-            android:strokeWidth="34" android:strokeLineJoin="round" android:strokeLineCap="round" />
-        <path android:pathData="M214 320h84l-42 104z" android:fillColor="#FF3E7D00" />
-        <path android:pathData="M236 132h40a14 14 0 0 1 14 14v18a14 14 0 0 1 -14 14h-40a14 14 0 0 1 -14 -14v-18a14 14 0 0 1 14 -14z" android:fillColor="#FF3E7D00" android:fillAlpha="0.28" />
-        <path android:pathData="M236 192h40a14 14 0 0 1 14 14v18a14 14 0 0 1 -14 14h-40a14 14 0 0 1 -14 -14v-18a14 14 0 0 1 14 -14z" android:fillColor="#FF3E7D00" />
-        <path android:pathData="M236 252h40a14 14 0 0 1 14 14v18a14 14 0 0 1 -14 14h-40a14 14 0 0 1 -14 -14v-18a14 14 0 0 1 14 -14z" android:fillColor="#FF3E7D00" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:scaleX="0.6666667"
+        android:scaleY="0.6666667"
+        android:translateX="85.3333"
+        android:translateY="85.3333">
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:scaleX="0.92"
+            android:scaleY="0.92">
+            <group
+                android:pivotX="256"
+                android:pivotY="256"
+                android:rotation="36">
+                <path
+                    android:fillColor="#FF153A2E"
+                    android:pathData="M89,256 A15,15 0,0 1,104 241 C132,238 160,222 190,206 H424 A32,32 0,0 1,456 238 V274 A32,32 0,0 1,424 306 H190 C160,290 132,274 104,271 A15,15 0,0 1,89 256 Z" />
+                <path
+                    android:fillColor="#FF102B22"
+                    android:pathData="M239,231 H373 A25,25 0,0 1,398 256 A25,25 0,0 1,373 281 H239 A25,25 0,0 1,214 256 A25,25 0,0 1,239 231 Z" />
+                <path
+                    android:fillColor="#FF102B22"
+                    android:pathData="M401,240 H407 A7,7 0,0 1,414 247 V265 A7,7 0,0 1,407 272 H401 A7,7 0,0 1,394 265 V247 A7,7 0,0 1,401 240 Z" />
+                <path
+                    android:fillColor="#FFC9EE78"
+                    android:pathData="M240,239 H333 A17,17 0,0 1,350 256 A17,17 0,0 1,333 273 H240 A17,17 0,0 1,223 256 A17,17 0,0 1,240 239 Z" />
+                <path
+                    android:fillColor="#FF2E5A49"
+                    android:pathData="M342,218 H384 A6,6 0,0 1,390 224 A6,6 0,0 1,384 230 H342 A6,6 0,0 1,336 224 A6,6 0,0 1,342 218 Z" />
+            </group>
+        </group>
     </group>
 </vector>

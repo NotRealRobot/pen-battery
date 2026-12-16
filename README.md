@@ -14,7 +14,7 @@ never shows it.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Android 13+](https://img.shields.io/badge/Android-13%2B-2d2d2d?logo=android&logoColor=8bc34a)
-![Language: Java](https://img.shields.io/badge/Java-AndroidX%20%C2%B7%20Material%203-b07219?logo=openjdk&logoColor=white)
+![Language: Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%C2%B7%20Material%203%20Expressive-7f52ff?logo=kotlin&logoColor=white)
 ![Network: none](https://img.shields.io/badge/INTERNET-never%20requested-4c1?logo=networkx&logoColor=white)
 ![Tracking: none](https://img.shields.io/badge/Analytics%20%C2%B7%20telemetry%20%C2%B7%20crash%20reporting-0-4c1)
 
@@ -74,8 +74,9 @@ release and for build-environment details.
 
 ## 📸 Screenshots
 
-The interface is Material 3 throughout: tonal surfaces that follow the light or dark theme, and a
-floating navigation pill whose background is a real-time Gaussian blur of the content beneath it.
+The interface uses **Material 3 Expressive**: warm mineral surfaces carry a restrained lime energy
+role and teal measurement role, the charge value uses the official Circular Wavy Progress
+Indicator, and navigation adapts from a phone bottom bar to a tablet navigation rail.
 
 | ☀️ Battery | ☀️ History |
 |:---:|:---:|
@@ -93,7 +94,7 @@ floating navigation pill whose background is a real-time Gaussian blur of the co
 | 📤 Export | Exports the displayed history to CSV through the system file picker. |
 | 🧹 Clear | Removes the records in the displayed history. |
 | 🗣️ Languages | English, Simplified Chinese and Traditional Chinese (Taiwan and Hong Kong); default follows the system, overridable in app and persisted by the platform. |
-| 🎨 Interface | Material 3 components, light and dark themes, floating navigation pill with a real-time Gaussian blur. |
+| 🎨 Interface | Material 3 Expressive components, light and dark themes, the official wavy circular charge indicator, and adaptive bottom-bar/navigation-rail layouts. |
 
 ## 🔒 Permissions and privacy
 
@@ -135,8 +136,12 @@ notice and leaves sampling disabled. Previously recorded history remains availab
 
 Subscribe to `0x180F` → `0x2A19`, enable the client characteristic configuration descriptor, record
 the level on each callback and every 60 seconds, persist one value per day, reconnect with backoff.
-12 Java files, approximately 2 500 lines; a file-by-file map is in
-[CONTRIBUTING.md](CONTRIBUTING.md#source-map).
+Kotlin + Jetpack Compose + ViewModel/StateFlow, split into `ui / domain / storage / bluetooth`.
+The chart and charge meter use Compose APIs directly; no third-party chart or blur library is
+required. A file-by-file map is in [CONTRIBUTING.md](CONTRIBUTING.md#source-map).
+
+Colour roles, typography, shape, motion and the visual review gate are documented in
+[DESIGN.md](DESIGN.md).
 
 ## 🤝 Contributing
 
@@ -151,10 +156,9 @@ Apache-2.0; no GPL or LGPL component is included.
 
 | Library | Version | License |
 |---|---|---|
-| [Material Components for Android](https://github.com/material-components/material-components-android) | 1.14.0 | Apache-2.0 |
-| [AndroidX](https://android.googlesource.com/) (constraintlayout, swiperefreshlayout, appcompat and transitive dependencies) | various | Apache-2.0 |
-| [BlurView](https://github.com/Dimezis/BlurView) | 3.2.0 | Apache-2.0 |
-| [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart) | 3.1.0 | Apache-2.0 |
+| Jetpack Compose BOM / Foundation / UI | 2026.12.00 (Compose 1.13.1) | Apache-2.0 |
+| Compose Material 3 | 1.5.0 | Apache-2.0 |
+| Activity Compose / Lifecycle Compose | 1.13.0 / 2.11.1 | Apache-2.0 |
 | Kotlin stdlib, kotlinx.coroutines | various | Apache-2.0 |
 
 ## 📜 License

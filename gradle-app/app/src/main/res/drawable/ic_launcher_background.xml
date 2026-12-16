@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 由图标生成器产出：样图选定的浅底（App 的 colorSurface）。     不放渐变与图案 —— 自适应图标的背景层会被各家启动器裁切缩放，纯色最稳。 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFF6FAF9" />
-</shape>
+<!-- Mineral Paper: warm paper field with two quiet botanical energy discs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFF4F1E8"
+        android:pathData="M0,0 H512 V512 H0 Z" />
+    <group
+        android:scaleX="0.6666667"
+        android:scaleY="0.6666667"
+        android:translateX="85.3333"
+        android:translateY="85.3333">
+        <path
+            android:fillColor="#FFE2F0BF"
+            android:pathData="M341,26 A147,147 0,0 1,341 320 A147,147 0,0 1,341 26 Z" />
+        <path
+            android:fillColor="#FFD3ED91"
+            android:pathData="M421,26 A89,89 0,0 1,421 204 A89,89 0,0 1,421 26 Z" />
+    </group>
+</vector>

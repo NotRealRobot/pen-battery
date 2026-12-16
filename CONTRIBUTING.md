@@ -19,7 +19,7 @@ Setup and conventions for anyone building or changing Pen Battery. The user-faci
 |---|---|
 | Android | 13 (API 33) or later on the device. `minSdk`/`targetSdk` are both 33. |
 | JDK | 17+ (`compileOptions` targets 17; AGP 9.4.1 requires it). |
-| Android SDK | Platform 37.0 and Build Tools 36.0.0. |
+| Android SDK | Platform 37.1 and Build Tools 36.0.0 (the Compose 1.13.1 AAR metadata requires API 37.1). |
 | Gradle | don't install it — the wrapper in `gradle-app/` fetches 9.6.0. |
 
 The Gradle project root is **`gradle-app/`**, not the repository root. Android Studio can open that
@@ -72,19 +72,19 @@ authority should not travel with them.
 
 ## Source map
 
-`gradle-app/app/src/main/java/com/playbuddy/penbattery/` — 12 files, about 2 500 lines.
+`gradle-app/app/src/main/java/com/playbuddy/penbattery/` is Kotlin + Jetpack Compose, split by
+responsibility:
 
-| File | Responsibility |
+| Path | Responsibility |
 |---|---|
-| `MainActivity` | permission / Bluetooth / target gating, bottom navigation, the language dialog |
-| `PenTarget` | resolve the target device at runtime (remembered → keyword → ask); report whether it is a verified model |
-| `PenGatt` | GATT client: `0x180F` → `0x2A19`, subscribe, 60 s poll fallback, reconnect with backoff |
-| `State` | one immutable snapshot per refresh; `shouldMask()` is the single place that decides what counts as unsupported |
-| `History`, `Samples` | day-by-day persistence and the timestamped sample series; charge-cycle endpoints and sealed cycles are derived from them. An early manual end is stored as a sealed cycle with a `manual` flag; a manually started cycle is stored as an open row (`end_ts = 0`) until it is sealed |
-| `BatteryFragment`, `HistoryFragment`, `AboutFragment` | the three tabs |
-| `Disabled` | the "not supported" overlay panel (translucent fill + hatch + short label) |
-| `Links` | word-level clickable spans, with hit testing that follows the marked word's actual line bounds |
-| `ExportHelper` | CSV export via the system file picker |
+| `ui/PenBatteryActivity`, `ui/PenBatteryApp` | single Activity, edge-to-edge, Compose navigation, permission/Bluetooth/SAF result wiring |
+| `ui/PenBatteryViewModel`, `ui/PenBatteryUiState` | unidirectional state, single GATT session, refresh and event messages; configuration changes keep the session and `onCleared` stops it |
+| `ui/screens/*`, `ui/components/*` | Battery, History and About; official `CircularWavyProgressIndicator`, Compose Canvas chart and adaptive navigation |
+| `ui/theme/*`, `ui/AppLocaleController` | M3 Expressive colours/type/shapes/motion and Android 13 per-app locale mapping |
+| `bluetooth/PenGattClient` | `0x180F` → `0x2A19`, timeouts, stale-generation isolation, three-failure polling fallback and backoff reconnect |
+| `domain/HistoryAssembler` | 30-day segmented trend, grouped cycles and daily detail assembly |
+| `storage/PenTargetStore` | paired-device resolution and manual selection without a baked-in address |
+| `storage/HistoryStore`, `storage/SampleStore` | 2.9-compatible SharedPreferences daily table and SQLite v3 samples/cycles |
 
 ## Translations
 
@@ -102,8 +102,8 @@ which is AOSP's default region for `zh-Hant`).
   Chinese variant over another.
 - Strings that only ever reach logcat are deliberately left in Chinese: they are debugging output
   and shouldn't follow the interface language.
-- Anything user-visible must be a resource, never a literal in Java. Status text is compared by
-  resource id (`State.statusRes`), not by string content — matching on translated text would break
+- Anything user-visible must be a resource, never a literal in Kotlin. Status text is compared by
+  resource id (`ConnectionUiState.statusRes`), not by string content — matching on translated text would break
   the moment the language changes.
 - Weekday names and duration units are per-locale `string-array`s rather than the device's
   `java.time` formatting, because vendor locale data on cheap ROMs is not dependable.
@@ -127,6 +127,12 @@ happens to have a click listener.
 - Prefer AndroidX / Material / platform APIs over third-party libraries. A new dependency needs a
   license check: the current dependency graph is uniformly Apache-2.0 and adding GPL/LGPL code would
   change what this project can do with its own license.
+- New UI uses official Compose/Material APIs. The charge meter is `CircularWavyProgressIndicator`;
+  do not reintroduce a hand-drawn battery outline. The chart uses Compose Canvas, while history rules
+  stay independent of Compose types for JVM/Robolectric tests.
+- `compileSdk` is API 37.1 and `minSdk`/`targetSdk` remain 33. AGP 9's built-in Kotlin compiles the
+  sources; `org.jetbrains.kotlin.plugin.compose` configures the Compose compiler. Do not add the old
+  Views Material compatibility stack back.
 - Keep sampling tied to the app's lifetime: the GATT session lives until `onDestroy` (it survives a
   stopped activity, so recording continues with the screen off) and there is no foreground service,
   boot receiver or persistent notification. If a change needs collection after the process is

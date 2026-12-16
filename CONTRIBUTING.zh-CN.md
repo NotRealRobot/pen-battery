@@ -20,7 +20,7 @@
 |---|---|
 | Android | 设备需 Android 13（API 33）及以上；`minSdk` 与 `targetSdk` 均为 33。 |
 | JDK | 17 及以上（`compileOptions` 面向 17，AGP 9.4.1 要求如此）。 |
-| Android SDK | Platform 37.0 与 Build Tools 36.0.0。 |
+| Android SDK | Platform 37.1 与 Build Tools 36.0.0（Compose 1.13.1 的 AAR 元数据要求 API 37.1）。 |
 | Gradle | 不需要安装，`gradle-app/` 下的 wrapper 会拉取 9.6.0。 |
 
 Gradle 工程根目录是 **`gradle-app/`**，不是仓库根目录。Android Studio 直接打开该文件夹即可。
@@ -67,19 +67,18 @@ cp keystore.properties.example keystore.properties   # 然后填写
 
 ## 源码地图
 
-`gradle-app/app/src/main/java/com/playbuddy/penbattery/` —— 12 个文件，约 2 500 行。
+`gradle-app/app/src/main/java/com/playbuddy/penbattery/` 采用 Kotlin + Jetpack Compose，按职责分层：
 
-| 文件 | 职责 |
+| 路径 | 职责 |
 |---|---|
-| `MainActivity` | 权限 / 蓝牙 / 目标设备的闸门判定，底部导航，语言对话框 |
-| `PenTarget` | 运行时解析目标设备（记住的 → 关键字匹配 → 询问用户），并判断它是否属于已验证型号 |
-| `PenGatt` | GATT 客户端：`0x180F` → `0x2A19`，订阅、60 秒兜底读取、断线后退避重连 |
-| `State` | 每轮刷新一份不可变快照；`shouldMask()` 是判断"什么算不适配"的唯一位置 |
-| `History`、`Samples` | 按天持久化与带时间戳的采样序列；趋势点、本轮周期端点与已封存周期都据此推导。手动提前结束存为带 `manual` 标记的已封存周期；手动开始新一轮存为 `end_ts = 0` 的开放行，收尾时才补终点 |
-| `BatteryFragment`、`HistoryFragment`、`AboutFragment` | 三个页面 |
-| `Disabled` | "不适配"遮罩面板（半透明填充 + 斜纹 + 短标签） |
-| `Links` | 词级可点击 span，命中判定跟随被标记词语所在行的实际边界 |
-| `ExportHelper` | 经系统文件选择器导出 CSV |
+| `ui/PenBatteryActivity`、`ui/PenBatteryApp` | 唯一 Activity、Edge-to-Edge、Compose 导航、权限/蓝牙/SAF 结果接线 |
+| `ui/PenBatteryViewModel`、`ui/PenBatteryUiState` | 单向状态流、唯一 GATT 会话、刷新与提示事件；配置变化不重建会话，`onCleared` 才停止 |
+| `ui/screens/*`、`ui/components/*` | 电量、记录、关于三页；官方 `CircularWavyProgressIndicator`、Compose Canvas 趋势图和自适应导航 |
+| `ui/theme/*`、`ui/AppLocaleController` | M3 Expressive 色板/字阶/形状/motion；Android 13 per-app locale 映射 |
+| `bluetooth/PenGattClient` | GATT `0x180F` → `0x2A19`、超时、代际隔离、订阅三次失败降级轮询、退避重连 |
+| `domain/HistoryAssembler` | 30 天趋势分段、周期分组、每日明细分页的数据组装 |
+| `storage/PenTargetStore` | 已配对设备解析与用户手选；不硬编码设备地址 |
+| `storage/HistoryStore`、`storage/SampleStore` | 兼容 2.9 的 SharedPreferences 日表与 SQLite v3 采样/周期表；手动收尾 `manual=1`，手动开始用 `end_ts=0` 开放行 |
 
 ## 翻译
 
@@ -93,7 +92,7 @@ cp keystore.properties.example keystore.properties   # 然后填写
 - 用词按各地区自己的习惯：台湾用 裝置／應用程式／資料／逾時／備援／週一，香港用 數據／超時／
   後備／星期一，大陆用 设备／应用／记录。不要把一种中文的写法直接套到另一种上。
 - 只进 logcat 的文字故意保留中文：那是排障输出，不该跟着界面语言变。
-- 任何可见文字都必须是资源，不允许在 Java 里写死。状态文字按资源 id 比较（`State.statusRes`），
+- 任何可见文字都必须是资源，不允许在 Kotlin 里写死。状态文字按资源 id 比较（`ConnectionUiState.statusRes`），
   不比较字符串内容 —— 一旦按译文匹配，换语言当场失效。
 - 星期名与时长单位使用按语言的 `string-array`，而不是设备的 `java.time` 格式化：
   部分厂商 ROM 的语言数据不可靠。
@@ -112,6 +111,10 @@ cp keystore.properties.example keystore.properties   # 然后填写
 - 新增权限必须有具体理由，"方便"不算。这个应用最好无聊一点。
 - 优先使用 AndroidX / Material / 平台 API。新增第三方依赖要先查许可证：当前依赖图清一色 Apache-2.0，
   引入 GPL/LGPL 代码会改变本项目对自己许可证的可选项。
+- 新代码使用官方 Compose/Material API；电量主视觉使用 `CircularWavyProgressIndicator`，不要恢复自绘
+  电池轮廓。趋势图用 Compose Canvas，记录/导出逻辑与 Compose 类型解耦，便于 JVM/Robolectric 测试。
+- `compileSdk` 为 API 37.1、`minSdk/targetSdk` 为 33；AGP 9 内置 Kotlin，Compose compiler 由
+  `org.jetbrains.kotlin.plugin.compose` 配置。不要重新引入 Views Material 兼容库。
 - 采样跟随应用生命周期：GATT 会话活到 `onDestroy`（Activity 停止时不断开，锁屏也能继续记录），
   没有前台服务、开机自启或常驻通知。若某个改动需要进程被杀后仍继续采集，先讨论 ——
   那个能力是被**主动删除**的。

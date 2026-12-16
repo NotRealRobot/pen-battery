@@ -13,7 +13,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Android 13+](https://img.shields.io/badge/Android-13%2B-2d2d2d?logo=android&logoColor=8bc34a)
-![语言：Java](https://img.shields.io/badge/Java-AndroidX%20%C2%B7%20Material%203-b07219?logo=openjdk&logoColor=white)
+![语言：Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%C2%B7%20Material%203%20Expressive-7f52ff?logo=kotlin&logoColor=white)
 ![网络：无](https://img.shields.io/badge/INTERNET-从未申请-4c1?logo=networkx&logoColor=white)
 ![追踪：无](https://img.shields.io/badge/统计%20%C2%B7%20遥测%20%C2%B7%20崩溃上报-0-4c1)
 
@@ -66,7 +66,8 @@ release 签名与构建环境细节见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-C
 
 ## 📸 界面截图
 
-界面整体遵循 Material 3：表面色随深浅色主题切换，悬浮导航胶囊对下方内容做**实时高斯模糊**。
+界面采用 **Material 3 Expressive**：暖中性矿物底色承载克制的青柠能量色与青色测量色，
+百分比使用官方 Circular Wavy Progress Indicator，导航在平板宽度下切换为 Navigation Rail。
 
 | ☀️ 电量页 | ☀️ 记录页 |
 |:---:|:---:|
@@ -84,7 +85,7 @@ release 签名与构建环境细节见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-C
 | 📤 导出 | 经系统文件选择器将当前显示的历史导出为 CSV。 |
 | 🧹 清空 | 删除当前显示的历史记录。 |
 | 🗣️ 语言 | 英文、简体中文与繁体中文（台湾／香港）；默认跟随系统，可在应用内更改，由系统持久化。 |
-| 🎨 界面 | Material 3 组件、深浅色主题，悬浮导航胶囊带实时高斯模糊。 |
+| 🎨 界面 | Material 3 Expressive 组件、深浅色主题、官方波浪环形电量指示器，以及手机底栏/平板侧栏自适应导航。 |
 
 ## 🔒 权限与隐私
 
@@ -121,7 +122,11 @@ release 签名与构建环境细节见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-C
 ## 🧱 实现要点
 
 订阅 `0x180F` → `0x2A19`、启用 CCCD 描述符、在每次回调与每 60 秒记录一次数值、按天持久化、断线后退避重连。
-12 个 Java 文件、约 2 500 行；逐文件职责见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md#源码地图)。
+Kotlin + Jetpack Compose + ViewModel/StateFlow；按 `ui / domain / storage / bluetooth` 分层，
+曲线与电量仪表由官方 Compose API 绘制，不再依赖图表或模糊第三方库。逐文件职责见
+[CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md#源码地图)。
+
+配色角色、字体、形状、motion 与视觉审查门槛见 [DESIGN.md](DESIGN.md)。
 
 ## 🤝 参与开发
 
@@ -135,10 +140,9 @@ release 运行时 classpath 上的直接与传递依赖均为 Apache-2.0 许可�
 
 | 库 | 版本 | 许可证 |
 |---|---|---|
-| [Material Components for Android](https://github.com/material-components/material-components-android) | 1.14.0 | Apache-2.0 |
-| [AndroidX](https://android.googlesource.com/)（constraintlayout、swiperefreshlayout、appcompat 及传递依赖） | 各版本 | Apache-2.0 |
-| [BlurView](https://github.com/Dimezis/BlurView) | 3.2.0 | Apache-2.0 |
-| [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart) | 3.1.0 | Apache-2.0 |
+| Jetpack Compose BOM / Foundation / UI | 2026.12.00（Compose 1.13.1） | Apache-2.0 |
+| Compose Material 3 | 1.5.0 | Apache-2.0 |
+| Activity Compose / Lifecycle Compose | 1.13.0 / 2.11.1 | Apache-2.0 |
 | Kotlin stdlib、kotlinx.coroutines | 各版本 | Apache-2.0 |
 
 ## 📜 许可证

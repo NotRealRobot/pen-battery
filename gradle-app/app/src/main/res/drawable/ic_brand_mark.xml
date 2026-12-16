@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Self-contained Mineral Paper badge for in-app identity surfaces. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFF4F1E8"
+        android:pathData="M116,0 H396 A116,116 0,0 1,512 116 V396 A116,116 0,0 1,396 512 H116 A116,116 0,0 1,0 396 V116 A116,116 0,0 1,116 0 Z" />
+    <path
+        android:fillColor="#FFE2F0BF"
+        android:pathData="M341,26 A147,147 0,0 1,341 320 A147,147 0,0 1,341 26 Z" />
+    <path
+        android:fillColor="#FFD3ED91"
+        android:pathData="M421,26 A89,89 0,0 1,421 204 A89,89 0,0 1,421 26 Z" />
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.92"
+        android:scaleY="0.92">
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:rotation="36">
+            <path
+                android:fillColor="#FF153A2E"
+                android:pathData="M89,256 A15,15 0,0 1,104 241 C132,238 160,222 190,206 H424 A32,32 0,0 1,456 238 V274 A32,32 0,0 1,424 306 H190 C160,290 132,274 104,271 A15,15 0,0 1,89 256 Z" />
+            <path
+                android:fillColor="#FF102B22"
+                android:pathData="M239,231 H373 A25,25 0,0 1,398 256 A25,25 0,0 1,373 281 H239 A25,25 0,0 1,214 256 A25,25 0,0 1,239 231 Z" />
+            <path
+                android:fillColor="#FF102B22"
+                android:pathData="M401,240 H407 A7,7 0,0 1,414 247 V265 A7,7 0,0 1,407 272 H401 A7,7 0,0 1,394 265 V247 A7,7 0,0 1,401 240 Z" />
+            <path
+                android:fillColor="#FFC9EE78"
+                android:pathData="M240,239 H333 A17,17 0,0 1,350 256 A17,17 0,0 1,333 273 H240 A17,17 0,0 1,223 256 A17,17 0,0 1,240 239 Z" />
+            <path
+                android:fillColor="#FF2E5A49"
+                android:pathData="M342,218 H384 A6,6 0,0 1,390 224 A6,6 0,0 1,384 230 H342 A6,6 0,0 1,336 224 A6,6 0,0 1,342 218 Z" />
+        </group>
+    </group>
+</vector>

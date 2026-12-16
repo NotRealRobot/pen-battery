@@ -15,7 +15,6 @@ dependencyResolutionManagement {
         maven { url 'https://maven.aliyun.com/repository/google' }
         maven { url 'https://maven.aliyun.com/repository/central' }
         mavenCentral()
-        maven { url 'https://jitpack.io' }   // BlurView（Dimezis）
     }
 }
 rootProject.name = 'PenBattery'

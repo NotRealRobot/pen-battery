@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 // 签名信息只从 gradle-app/keystore.properties 读（已 gitignore，永不入库）。
@@ -18,14 +19,18 @@ if (signed && !storeFileOf(cfg('store.file')).exists()) {
 
 android {
     namespace 'com.playbuddy.penbattery'
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId 'com.playbuddy.penbattery'
         minSdk 33
         targetSdk 33
-        versionCode 83
-        versionName '2.9.0'
+        versionCode 84
+        versionName '2.10.0'
     }
 
     signingConfigs {
@@ -54,20 +59,34 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        compose true
+    }
+
     testOptions {
         unitTests.includeAndroidResources = true
     }
 }
 
 dependencies {
-    // Material 一行会带进 appcompat / fragment / recyclerview 等几十个传递依赖 ——
-    // 这正是必须用 Gradle 的理由：旧的手写构建链没有依赖解析能力。
-    implementation 'com.google.android.material:material:1.14.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'   // 官方下拉刷新
-    implementation 'com.github.Dimezis:BlurView:version-3.2.0'               // 毛玻璃（jitpack）
-    implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'                // 记录页趋势图（jitpack）
+    def composeBom = platform('androidx.compose:compose-bom:2026.12.00')
+    implementation composeBom
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.16.1'
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
 }
