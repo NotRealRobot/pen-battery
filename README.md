@@ -102,8 +102,8 @@ Mineral Paper mark is used for the adaptive launcher icon, themed monochrome ico
 | 🔋 Live level | Subscribes to Battery Level (`0x2A19`) and updates on notification, with a 60-second poll as fallback. |
 | ⏱️ Charge-cycle duration | Elapsed time from the last 100 % reading (or from the moment you start a cycle manually) to the first reading at or below 10 %, or until the cycle is ended manually. |
 | 📈 History | Each pen has its own daily trend and table. The trend leaves gaps on days without data. Completed charge cycles are grouped in expandable rows. Records from older versions are available under **View previous history**. |
-| 📤 Export | Exports the displayed history to CSV through the system file picker. |
-| 🧹 Clear | Removes the records in the displayed history. |
+| 📤 Export | Exports all daily summaries for the selected history through the system file picker. A blank Reads field means that only deduplicated samples survive. The CSV cannot restore individual samples or cycles. |
+| 🧹 Clear | Removes the history identified in the confirmation dialog. Switching pens cancels the pending confirmation. |
 | 🗣️ Languages | English, Simplified Chinese and Traditional Chinese (Taiwan and Hong Kong); default follows the system, overridable in app and persisted by the platform. |
 | 🎨 Interface | Material 3 Expressive components, light and dark themes, the official wavy circular charge indicator, and adaptive bottom-bar/navigation-rail layouts. |
 
@@ -129,7 +129,10 @@ running Android 13 (API 33).
 The app remembers a manual selection while the device remains paired. Automatic selection
 prefers a single supported pen over devices that only match a stylus keyword. When multiple
 supported pens are paired, choose the one you want to track. An unsupported selection shows a
-notice and leaves sampling disabled. Previously recorded history remains available.
+notice and leaves sampling disabled. Previously recorded history remains available. **Browse saved pens** lets you
+view and export an unpaired pen’s records without changing which pen is being sampled.
+A cycle can span more than the 30 days shown on the trend. Rows marked *samples* count
+retained points for a day or part of a day when the actual read count is unknown.
 
 ## ⚠️ Limitations
 

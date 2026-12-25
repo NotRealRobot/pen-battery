@@ -76,7 +76,7 @@ cp keystore.properties.example keystore.properties   # 然后填写
 | `ui/screens/*`、`ui/components/*` | 电量、记录、关于三页；官方 `CircularWavyProgressIndicator`、Compose Canvas 趋势图和自适应导航 |
 | `ui/theme/*`、`ui/AppLocaleController` | M3 Expressive 色板/字阶/形状/motion；Android 13 per-app locale 映射 |
 | `bluetooth/PenGattClient` | GATT `0x180F` → `0x2A19`、超时、代际隔离、订阅三次失败降级轮询、退避重连 |
-| `domain/HistoryAssembler` | 30 天趋势分段、周期分组、每日明细分页的数据组装 |
+| `domain/HistoryAssembler` | 30 天趋势分段、按日汇总与 CSV、按需组装已展开的周期明细 |
 | `storage/PenTargetStore` | 已配对设备解析与用户手选；不硬编码设备地址 |
 | `storage/HistoryStore`、`storage/SampleStore` | 兼容 2.9 的 SharedPreferences 日表与 SQLite v3 采样/周期表；手动收尾 `manual=1`，手动开始用 `end_ts=0` 开放行 |
 
