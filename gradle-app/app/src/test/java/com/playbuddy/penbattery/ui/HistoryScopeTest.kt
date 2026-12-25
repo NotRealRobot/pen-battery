@@ -143,6 +143,50 @@ class HistoryScopeTest {
         assertEquals(1, samples.count(b))
     }
 
+    @Test fun unsupportedSelectionDoesNotHideAllPreviouslyRecordedData() {
+        val vm = PenBatteryViewModel(app, Dispatchers.Unconfined)
+        main.idle()
+        assertEquals(55, vm.ui.value.history?.points?.single()?.pct)
+        val other = named(TestFixtures.address(0x23), "My headphones")
+        shadowOf(adapter).setBondedDevices(setOf(named(a), other))
+        vm.pickDevice(other.address)
+        main.idle()
+        assertTrue(vm.ui.value.connection.shouldMask)
+        assertEquals(1, daily.countDays(a))
+        assertEquals(a, vm.ui.value.history?.displayAddress)
+    }
+
+    @Test fun sameAddressCanRecoverWhenSupportedModelNameBecomesAvailable() {
+        val device = named(a, "Dell Pen")
+        shadowOf(adapter).setBondedDevices(setOf(device))
+        val store = PenTargetStore(app)
+        assertEquals(a, store.resolve())
+        assertFalse(store.isSupported())
+        Shadow.extract<ShadowBluetoothDevice>(device).setName("Dell PN7522W")
+        assertEquals("Dell PN7522W", device.name)
+        assertEquals(a, store.resolve())
+        assertTrue(store.isSupported())
+    }
+
+    @Test fun archivedPensCanBeViewedWithoutChangingTheLiveConnection() {
+        val vm = PenBatteryViewModel(app, Dispatchers.Unconfined)
+        vm.setTab(AppTab.History)
+        main.idle()
+        assertTrue(b in vm.ui.value.savedPens)
+        vm.browseHistory(b)
+        main.idle()
+        assertEquals(a, vm.ui.value.connection.targetAddress)
+        assertEquals(b, vm.ui.value.history?.displayAddress)
+        val saved = requireNotNull(vm.ui.value.historyTarget)
+        vm.startCycle(saved)
+        main.idle()
+        assertEquals(-1L, samples.cycle(b).startTs)
+        vm.browseHistory(a)
+        vm.clearDisplayedHistory(saved)
+        main.idle()
+        assertEquals(1, samples.count(b))
+    }
+
     @Test fun manualSelectionPersistsWhenAnotherSupportedPenAppears() {
         val store = PenTargetStore(app)
         assertTrue(store.pick(named(a)))

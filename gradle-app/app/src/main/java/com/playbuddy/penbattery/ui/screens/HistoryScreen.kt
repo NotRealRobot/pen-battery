@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -63,8 +65,6 @@ import com.playbuddy.penbattery.storage.DATE_FORMAT
 import com.playbuddy.penbattery.storage.DayRecord
 import com.playbuddy.penbattery.ui.HistoryTarget
 import com.playbuddy.penbattery.ui.PenBatteryUiState
-import com.playbuddy.penbattery.ui.components.DisabledPanel
-import com.playbuddy.penbattery.ui.components.DisabledIf
 import com.playbuddy.penbattery.ui.components.PageHeader
 import com.playbuddy.penbattery.ui.components.PenPanel
 import com.playbuddy.penbattery.ui.components.SectionTitle
@@ -82,12 +82,12 @@ private enum class HistoryDialog { StartCycle, EndCycle, ClearHistory }
 fun HistoryScreen(
     state: PenBatteryUiState,
     onToggleLegacy: () -> Unit,
+    onBrowseHistory: (String) -> Unit,
     onToggleCycle: (Int) -> Unit,
     onStartCycle: (HistoryTarget) -> Unit,
     onEndCycle: (HistoryTarget) -> Unit,
     onClearHistory: (HistoryTarget) -> Unit,
     onExport: (String?) -> Unit,
-    onChooseDevice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPenBatteryPalette.current
@@ -109,10 +109,11 @@ fun HistoryScreen(
     val scopeLabel = when {
         snapshot.showLegacy -> stringResource(R.string.history_legacy)
         target.address == null -> stringResource(R.string.status_no_target)
+        target.address != state.connection.targetAddress -> target.address
         else -> listOf(state.connection.targetName, target.address.takeLast(8))
             .filter { it.isNotBlank() }.joinToString(" · ")
     }
-    val masked = state.connection.shouldMask && !snapshot.showLegacy
+    val hasScope = target.address != null || snapshot.showLegacy
 
     LazyColumn(
         modifier = modifier.fillMaxSize().background(palette.canvas),
@@ -124,6 +125,25 @@ fun HistoryScreen(
                 title = stringResource(R.string.nav_history),
                 subtitle = scopeLabel,
             )
+        }
+        if (state.savedPens.any { it != snapshot.activeAddress }) {
+            item(key = "saved-pens") {
+                var expanded by remember { mutableStateOf(false) }
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.history_saved_pens)) }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        state.savedPens.forEach { address ->
+                            DropdownMenuItem(
+                                text = { Text(address) },
+                                onClick = {
+                                    expanded = false
+                                    onBrowseHistory(address)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
         if (snapshot.canToggleLegacy) {
             item(key = "scope") {
@@ -142,16 +162,15 @@ fun HistoryScreen(
         item(key = "overview") {
             OverviewSection(
                 snapshot = snapshot,
-                shouldMask = masked,
+                editable = state.connection.supported && target.address != null &&
+                    target.address == state.connection.targetAddress,
                 onDialog = { pending = it to target },
-                onChooseDevice = onChooseDevice,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
         item(key = "trend") {
             TrendSection(
                 snapshot = snapshot,
-                shouldMask = masked,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
@@ -195,12 +214,12 @@ fun HistoryScreen(
             ) {
                 FilledTonalButton(
                     onClick = { onExport(snapshot.displayAddress) },
-                    enabled = !masked && (target.address != null || snapshot.showLegacy),
+                    enabled = hasScope,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.btn_export)) }
                 OutlinedButton(
                     onClick = { pending = HistoryDialog.ClearHistory to target },
-                    enabled = !masked && (target.address != null || snapshot.showLegacy),
+                    enabled = hasScope,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.btn_clear)) }
             }
@@ -243,15 +262,11 @@ fun HistoryScreen(
 @Composable
 private fun OverviewSection(
     snapshot: HistorySnapshot,
-    shouldMask: Boolean,
+    editable: Boolean,
     onDialog: (HistoryDialog) -> Unit,
-    onChooseDevice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cycle = snapshot.cycle
-    val running = cycle.startTs > 0 && cycle.endTs <= 0
-    val editable = snapshot.displayAddress != null && !shouldMask && !snapshot.showLegacy
-
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(cycle.startTs, cycle.endTs) {
         now = System.currentTimeMillis()
@@ -261,30 +276,22 @@ private fun OverviewSection(
         }
     }
 
-    DisabledIf(
-        enabled = shouldMask,
-        label = stringResource(if (running) R.string.disabled_level else R.string.disabled_trend),
-        actionLabel = stringResource(R.string.link_switch_device),
-        onAction = onChooseDevice,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        PenPanel(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.section_overview),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                RuntimeValue(cycle, now)
-                RuntimeHint(
-                    cycle = cycle,
-                    editable = editable,
-                    onStart = { onDialog(HistoryDialog.StartCycle) },
-                    onEnd = { onDialog(HistoryDialog.EndCycle) },
-                )
-            }
+    PenPanel(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.section_overview),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            RuntimeValue(cycle, now)
+            RuntimeHint(
+                cycle = cycle,
+                editable = editable,
+                onStart = { onDialog(HistoryDialog.StartCycle) },
+                onEnd = { onDialog(HistoryDialog.EndCycle) },
+            )
         }
     }
 }
@@ -352,7 +359,6 @@ private fun RuntimeHint(
 @Composable
 private fun TrendSection(
     snapshot: HistorySnapshot,
-    shouldMask: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val summary = buildString {
@@ -370,32 +376,26 @@ private fun TrendSection(
         append('\n')
         append(stringResource(R.string.overview_sampling_note))
     }
-    DisabledIf(
-        enabled = shouldMask,
-        label = stringResource(R.string.disabled_trend),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        PenPanel(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
-                Text(
-                    text = stringResource(R.string.section_trend),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-                TrendChart(
-                    points = snapshot.points,
-                    sealedCycles = snapshot.sealed,
-                    currentCycleStart = snapshot.cycle.startTs,
-                    description = summary,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                )
-            }
+    PenPanel(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+            Text(
+                text = stringResource(R.string.section_trend),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
+            TrendChart(
+                points = snapshot.points,
+                sealedCycles = snapshot.sealed,
+                currentCycleStart = snapshot.cycle.startTs,
+                description = summary,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            )
         }
     }
 }

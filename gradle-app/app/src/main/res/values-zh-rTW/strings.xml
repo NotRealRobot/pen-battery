@@ -21,6 +21,7 @@
     <string name="recorded_days">紀錄天數</string>
     <string name="no_record">無紀錄</string>
 
+    <string name="history_saved_pens">查看其他觸控筆的記錄</string>
     <string name="history_show_legacy">查看舊版記錄</string>
     <string name="history_show_pen">查看所選觸控筆記錄</string>
     <string name="history_legacy">舊版記錄 · 未指定裝置</string>

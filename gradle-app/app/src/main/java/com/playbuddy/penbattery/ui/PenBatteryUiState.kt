@@ -45,6 +45,7 @@ data class HistoryTarget(val address: String?, val revision: Long, val cycle: Cy
 data class PenBatteryUiState(
     val tab: AppTab = AppTab.Battery,
     val connection: ConnectionUiState = ConnectionUiState(),
+    val savedPens: List<String> = emptyList(),
     val historyRevision: Long = 0,
     val history: HistorySnapshot? = null,
     val openCycles: Set<Int> = emptySet(),

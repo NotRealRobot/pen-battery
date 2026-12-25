@@ -27,6 +27,7 @@
     <string name="recorded_days">Days recorded</string>
     <string name="no_record">No record</string>
 
+    <string name="history_saved_pens">Browse saved pens</string>
     <string name="history_show_legacy">View previous history</string>
     <string name="history_show_pen">View selected pen history</string>
     <string name="history_legacy">Previous history · no device assigned</string>
