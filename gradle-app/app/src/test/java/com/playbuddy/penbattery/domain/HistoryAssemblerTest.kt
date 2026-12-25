@@ -5,6 +5,7 @@ import android.content.Context
 import com.playbuddy.penbattery.TestFixtures
 import com.playbuddy.penbattery.storage.HistoryStore
 import com.playbuddy.penbattery.storage.SampleStore
+import com.playbuddy.penbattery.storage.dayOf
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -60,8 +61,7 @@ class HistoryAssemblerTest {
 
         assertEquals(startDay.plusDays(3).toString(), snapshot.recentDays.first().date)
         assertEquals(100, snapshot.recentDays.first().record?.pct)
-        val boundaryDay = snapshot.recentDays.first { it.date == startDay.plusDays(2).toString() }
-        assertEquals(null, boundaryDay.record)
+        assertFalse(snapshot.recentDays.any { it.date == startDay.plusDays(2).toString() })
     }
 
     @Test
@@ -77,6 +77,72 @@ class HistoryAssemblerTest {
         assertEquals(listOf(40, 70), snapshot.recentDays.mapNotNull { it.record?.pct })
         assertEquals(4, snapshot.points.size)
         assertEquals(4, assembler.export(address, "header").rows)
+    }
+
+    @Test
+    fun detailsInterleaveDaysAndCyclesWithoutDuplicateBoundaryRow() {
+        record(0, 70, 8)
+        record(1, 100, 8)
+        record(1, 10, 9)
+        record(2, 40, 8)
+        record(3, 100, 6)
+        record(3, 9, 7)
+
+        val snapshot = HistoryAssembler(history, samples, zone).snapshot(address, false)
+        val rendered = snapshot.details.map { detail ->
+            when (detail) {
+                is HistoryDetail.Day -> "day:${detail.day.date}:${detail.day.record?.pct}"
+                is HistoryDetail.Cycle -> {
+                    val date = Instant.ofEpochMilli(detail.group.cycle.endTs).atZone(zone).toLocalDate()
+                    "cycle:$date"
+                }
+            }
+        }
+
+        assertEquals(
+            listOf(
+                "cycle:2026-12-13",
+                "day:2026-12-12:40",
+                "cycle:2026-12-11",
+                "day:2026-12-10:70",
+            ),
+            rendered,
+        )
+        assertFalse(
+            snapshot.details.any {
+                it is HistoryDetail.Day &&
+                    it.day.date == startDay.plusDays(3).toString() &&
+                    it.day.record == null
+            },
+        )
+    }
+
+    @Test
+    fun clockRollbackHidesFutureRowsFromSnapshotAndExport() {
+        val today = at(0, 8)
+        val tomorrow = at(1, 8)
+        val futureHistory = HistoryStore(context, Clock.fixed(tomorrow, zone), zone)
+        val futureSamples = SampleStore(context, futureHistory, { tomorrow.toEpochMilli() }, zone)
+        futureHistory.record(address, 80)
+        futureSamples.record(address, 80)
+
+        val currentHistory = HistoryStore(context, Clock.fixed(today, zone), zone)
+        val currentSamples = SampleStore(context, currentHistory, { today.toEpochMilli() }, zone)
+        currentSamples.recordReading(address, 70, today.toEpochMilli(), zone)
+
+        val assembler = HistoryAssembler(currentHistory, currentSamples, zone)
+        val snapshot = assembler.snapshot(address, false)
+
+        assertEquals(listOf(70), snapshot.points.map { it.pct })
+        assertEquals(1, assembler.export(address, "header").rows)
+        assertFalse(
+            snapshot.details.any {
+                when (it) {
+                    is HistoryDetail.Day -> it.day.date > startDay.toString()
+                    is HistoryDetail.Cycle -> dayOf(it.group.cycle.endTs, zone).toString() > startDay.toString()
+                }
+            },
+        )
     }
 
     @Test

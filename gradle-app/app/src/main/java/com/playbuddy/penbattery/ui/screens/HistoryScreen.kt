@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.playbuddy.penbattery.R
+import com.playbuddy.penbattery.domain.HistoryDetail
 import com.playbuddy.penbattery.domain.HistoryDayView
 import com.playbuddy.penbattery.domain.HistoryGroupView
 import com.playbuddy.penbattery.domain.HistorySnapshot
@@ -181,26 +182,23 @@ fun HistoryScreen(
             TableHeader(Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
         }
         items(
-            items = snapshot.recentDays,
-            key = { "recent-${it.date}" },
-        ) { day ->
-            DayRow(
-                day = day,
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 2.dp),
-            )
-        }
-        items(
-            items = snapshot.groups,
-            key = { "cycle-${it.cycle.index}" },
-        ) { group ->
-            CycleGroup(
-                group = group,
-                expanded = group.cycle.index in state.openCycles,
-                onToggle = { onToggleCycle(group.cycle.index) },
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-            )
+            items = snapshot.details,
+            key = { it.key },
+        ) { detail ->
+            when (detail) {
+                is HistoryDetail.Day -> DayRow(
+                    day = detail.day,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 2.dp),
+                )
+                is HistoryDetail.Cycle -> CycleGroup(
+                    group = detail.group,
+                    expanded = detail.group.cycle.index in state.openCycles,
+                    onToggle = { onToggleCycle(detail.group.cycle.index) },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
         }
         item(key = "actions") {
             Row(
