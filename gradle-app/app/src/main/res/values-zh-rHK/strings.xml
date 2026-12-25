@@ -110,7 +110,8 @@
     <string name="dur_m">%1$d 分</string>
     <string name="current_suffix">（目前）</string>
     <string name="diag_header">=== Pen Battery 診斷資訊 ===</string>
-    <string name="export_ok">已匯出到：%1$s</string>
+    <string name="history_samples">%1$d 個樣本</string>
+    <string name="export_ok">已將 %1$s 天的紀錄匯出到 %2$s</string>
     <string name="export_fail_write">匯出失敗：無法寫入所選位置</string>
     <string name="export_fail_err">匯出失敗：%1$s</string>
     <string name="csv_header">日期,電量%,當天最後一次讀數時間,當天讀數次數</string>

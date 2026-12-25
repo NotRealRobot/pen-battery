@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.time.Clock
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -14,19 +13,21 @@ import java.time.ZoneId
  */
 class HistoryStore(
     context: Context,
-    private val clock: Clock = Clock.systemDefaultZone(),
-    private val zone: ZoneId = clock.zone,
+    private val clock: Clock? = null,
+    private val fixedZone: ZoneId? = clock?.zone,
 ) {
+    internal val zone: ZoneId get() = fixedZone ?: ZoneId.systemDefault()
+    private fun nowMillis() = clock?.millis() ?: System.currentTimeMillis()
     private val appContext = context.applicationContext
 
     fun prefs(address: String?): SharedPreferences =
         appContext.getSharedPreferences(PREFS + penStorageSuffix(address), Context.MODE_PRIVATE)
 
-    fun record(address: String?, pct: Int) = recordAt(address, pct, clock.millis())
+    fun record(address: String?, pct: Int) = recordAt(address, pct, nowMillis())
 
-    fun recordAt(address: String?, pct: Int, receivedAt: Long) {
-        if (pct !in 0..100) return
-        val time = Instant.ofEpochMilli(receivedAt).atZone(zone)
+    fun recordAt(address: String?, pct: Int, receivedAt: Long, receivedZone: ZoneId = zone): Int {
+        if (pct !in 0..100) return 0
+        val time = Instant.ofEpochMilli(receivedAt).atZone(receivedZone)
         val key = "d:" + time.format(DATE_FORMAT)
         val prefs = prefs(address)
         val previousCount = prefs.getString(key, null)
@@ -37,6 +38,7 @@ class HistoryStore(
         prefs.edit {
             putString(key, "$pct|${time.format(TIME_FORMAT)}|${previousCount + 1}")
         }
+        return previousCount + 1
     }
 
     fun get(address: String?, date: String): DayRecord? {
@@ -58,7 +60,7 @@ class HistoryStore(
     }
 
     fun lastDays(count: Int): List<String> {
-        val today = LocalDate.now(clock)
+        val today = dayOf(nowMillis(), zone)
         return List(count) { offset -> today.minusDays(offset.toLong()).format(DATE_FORMAT) }
     }
 
@@ -80,18 +82,6 @@ class HistoryStore(
 
     fun lastFullBefore(address: String?, beforeMs: Long): Long =
         fullTimes(address).lastOrNull { it < beforeMs } ?: -1L
-
-    fun csv(address: String?, header: String): String = buildString {
-        append('\uFEFF')
-        append(header).append("\r\n")
-        allDates(address).forEach { date ->
-            val day = get(address, date) ?: return@forEach
-            append(day.date).append(',')
-                .append(day.pct).append(',')
-                .append(day.time).append(',')
-                .append(day.count).append("\r\n")
-        }
-    }
 
     companion object {
         const val PREFS = "pen_battery_history"

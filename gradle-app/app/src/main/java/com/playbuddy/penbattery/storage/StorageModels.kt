@@ -16,6 +16,7 @@ data class DayRecord(
     val pct: Int,
     val time: String,
     val count: Int,
+    val countExact: Boolean = true,
 ) {
     fun timestampMillis(zone: ZoneId = ZoneId.systemDefault()): Long =
         runCatching {

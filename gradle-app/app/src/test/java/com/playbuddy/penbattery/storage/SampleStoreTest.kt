@@ -146,7 +146,7 @@ class SampleStoreTest {
     @Test
     fun csvKeepsUtf8BomHeaderAndDailyFields() {
         history.record(first, 77)
-        val csv = history.csv(first, "Date,Battery %,Last reading,Reads")
+        val csv = HistoryAssembler(history, samples).export(first, "Date,Battery %,Last reading,Reads").csv
         assertTrue(csv.startsWith("\uFEFFDate,Battery %,Last reading,Reads\r\n"))
         assertTrue(csv.contains(",77,"))
         assertTrue(csv.endsWith("\r\n"))

@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.playbuddy.penbattery.R
 import com.playbuddy.penbattery.bluetooth.PenGattClient
 import com.playbuddy.penbattery.domain.HistoryAssembler
+import com.playbuddy.penbattery.domain.HistorySnapshot
 import com.playbuddy.penbattery.storage.HistoryStore
 import com.playbuddy.penbattery.storage.PenTargetStore
 import com.playbuddy.penbattery.storage.SampleStore
@@ -64,6 +65,8 @@ class PenBatteryViewModel @JvmOverloads constructor(
     private var activeHistory: String? = null
     private var browsingPen: String? = null
     private var queryRevision = 0L
+    private var queryJob: Job? = null
+    private var recordedInBackground = false
 
     init {
         syncMode()
@@ -74,6 +77,10 @@ class PenBatteryViewModel @JvmOverloads constructor(
         if (isForeground) {
             promptedForTarget = false
             syncMode()
+            if (recordedInBackground) {
+                recordedInBackground = false
+                refreshDerivedState()
+            }
         } else {
             promptJob?.cancel()
             promptJob = null
@@ -126,7 +133,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
                 connection = it.connection.copy(todayReads = 0, recordedDays = 0),
             )
         }
-        viewModelScope.launch { refreshDerivedState() }
+        refreshDerivedState()
     }
 
     private fun syncConnection() {
@@ -261,25 +268,33 @@ class PenBatteryViewModel @JvmOverloads constructor(
 
     private fun onSample(address: String, pct: Int, sourceRes: Int) {
         val receivedAt = System.currentTimeMillis()
+        val receivedZone = ZoneId.systemDefault()
         refreshJob?.cancel()
         _ui.update { state ->
             state.copy(
                 connection = state.connection.copy(
                     pct = pct,
                     sourceRes = sourceRes,
-                    lastUpdate = Instant.ofEpochMilli(receivedAt).atZone(ZoneId.systemDefault()).format(CLOCK_FORMAT),
+                    lastUpdate = Instant.ofEpochMilli(receivedAt).atZone(receivedZone).format(CLOCK_FORMAT),
                 ),
                 isRefreshing = false,
                 sampleVersion = state.sampleVersion + 1,
             )
         }
         viewModelScope.launch {
-            recordMutex.withLock {
+            val reads = recordMutex.withLock {
                 withContext(ioDispatcher) {
-                    sampleStore.recordReading(address, pct, receivedAt)
+                    sampleStore.recordReading(address, pct, receivedAt, receivedZone)
                 }
             }
-            refreshDerivedState()
+            if (address != activeHistory) return@launch
+            when {
+                !foreground -> recordedInBackground = true
+                // 同一天的后续读数只改变当天计数。首次读数或进入记录页时再加载汇总。
+                _ui.value.tab == AppTab.Battery && reads > 1 && queryJob?.isActive != true ->
+                    _ui.update { it.copy(connection = it.connection.copy(todayReads = reads)) }
+                else -> refreshDerivedState()
+            }
         }
     }
 
@@ -337,10 +352,14 @@ class PenBatteryViewModel @JvmOverloads constructor(
     }
 
     fun setTab(tab: AppTab) {
-        _ui.update { it.copy(tab = tab) }
-        if (tab == AppTab.History || tab == AppTab.About) {
-            viewModelScope.launch { refreshDerivedState() }
+        _ui.update { state ->
+            if (tab != AppTab.History && state.tab == AppTab.History) {
+                state.copy(tab = tab, history = null, historyRevision = state.historyRevision + 1)
+            } else {
+                state.copy(tab = tab)
+            }
         }
+        refreshDerivedState()
     }
 
     fun browseHistory(address: String) {
@@ -363,40 +382,53 @@ class PenBatteryViewModel @JvmOverloads constructor(
             if (!next.remove(index)) next.add(index)
             state.copy(openCycles = next)
         }
+        refreshDerivedState()
     }
 
-    private suspend fun refreshDerivedState() {
+    private data class DerivedState(
+        val snapshot: HistorySnapshot?,
+        val savedPens: List<String>,
+        val stats: DerivedStats,
+    )
+
+    private fun refreshDerivedState() {
         // IO 可能乱序返回。只在主线程捕获范围、决定是否发布结果。
         val revision = ++queryRevision
         val activeAddress = activeHistory
         val selected = browsingPen ?: activeAddress
         val legacy = requestedLegacy
-        val derived = withContext(ioDispatcher) {
-            sampleStore.prepare(if (legacy) null else selected)
-            val snapshot = assembler.snapshot(selected, legacy)
-            val stats = readStats(activeAddress)
-            Triple(snapshot, stats, (sampleStore.savedAddresses() + listOfNotNull(activeAddress)).distinct())
-        }
-        if (revision != queryRevision) return
-        val snapshot = derived.first
-        if (!snapshot.showLegacy && requestedLegacy) requestedLegacy = false
-        _ui.update { state ->
-            state.copy(
-                history = snapshot,
-                savedPens = derived.third,
-                stats = AboutStats(
-                    firstRecord = derived.second.firstRecord,
-                    recordedDays = derived.second.recordedDays,
-                    sampleCount = derived.second.sampleCount,
-                ),
-                openCycles = state.openCycles.filter { index ->
-                    snapshot.sealed.any { it.index == index }
-                }.toSet(),
-                connection = state.connection.copy(
-                    todayReads = derived.second.todayReads,
-                    recordedDays = derived.second.recordedDays,
-                ),
-            )
+        val expanded = _ui.value.openCycles
+        val showHistory = _ui.value.tab == AppTab.History
+        queryJob?.cancel()
+        queryJob = viewModelScope.launch {
+            val derived = withContext(ioDispatcher) {
+                val snapshot = if (showHistory) {
+                    sampleStore.prepare(if (legacy) null else selected)
+                    assembler.snapshot(selected, legacy, expanded)
+                } else null
+                val pens = if (showHistory) {
+                    (sampleStore.savedAddresses() + listOfNotNull(activeAddress)).distinct()
+                } else emptyList()
+                DerivedState(snapshot, pens, readStats(activeAddress))
+            }
+            if (revision != queryRevision) return@launch
+            val snapshot = derived.snapshot
+            if (snapshot != null && !snapshot.showLegacy) requestedLegacy = false
+            val stats = derived.stats
+            _ui.update { state ->
+                state.copy(
+                    history = snapshot,
+                    savedPens = derived.savedPens,
+                    stats = AboutStats(stats.firstRecord, stats.recordedDays, stats.sampleCount),
+                    openCycles = if (snapshot == null) expanded else expanded.filterTo(mutableSetOf()) { id ->
+                        snapshot.sealed.any { it.index == id }
+                    },
+                    connection = state.connection.copy(
+                        todayReads = stats.todayReads,
+                        recordedDays = stats.recordedDays,
+                    ),
+                )
+            }
         }
     }
 
@@ -412,7 +444,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
         val today = historyStore.lastDays(1).first()
         return DerivedStats(
             firstRecord = dates.firstOrNull(),
-            recordedDays = historyStore.countDays(activeAddress),
+            recordedDays = dates.size,
             sampleCount = sampleStore.count(activeAddress),
             todayReads = historyStore.get(activeAddress, today)?.count ?: 0,
         )
@@ -456,8 +488,12 @@ class PenBatteryViewModel @JvmOverloads constructor(
                     if (stream == null) {
                         R.string.export_fail_write to emptyList()
                     } else {
-                        stream.use { it.write(historyStore.csv(address, header).toByteArray(Charsets.UTF_8)) }
-                        R.string.export_ok to listOf(uri.lastPathSegment.orEmpty())
+                        val exported = stream.use {
+                            val data = assembler.export(address, header)
+                            it.write(data.csv.toByteArray(Charsets.UTF_8))
+                            data
+                        }
+                        R.string.export_ok to listOf(exported.rows.toString(), uri.lastPathSegment.orEmpty())
                     }
                 } catch (error: Exception) {
                     R.string.export_fail_err to listOf(error.message.orEmpty())

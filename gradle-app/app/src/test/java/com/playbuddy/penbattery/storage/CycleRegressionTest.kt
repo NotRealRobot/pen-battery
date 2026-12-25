@@ -4,13 +4,13 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
-import java.util.concurrent.CountDownLatch
 import android.database.sqlite.SQLiteDatabase
 import com.playbuddy.penbattery.TestFixtures
 import com.playbuddy.penbattery.domain.HistoryAssembler
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -61,6 +61,19 @@ class CycleRegressionTest {
         read(32 * day, 9)
         val after = snapshot().sealed
         assertEquals(manual, after)
+    }
+
+    @Test fun delayedWritesKeepTheDayAndZoneAtCallbackTime() {
+        val beforeMidnight = Instant.parse("2026-01-01T15:59:59.250Z").toEpochMilli()
+        now = beforeMidnight + 2_000
+        val store = SampleStore(app, daily, { now }, zone)
+        store.recordReading(pen, 80, beforeMidnight, zone)
+        store.recordReading(pen, 80, now, zone)
+        assertEquals("23:59:59", daily.get(pen, "2026-01-01")?.time)
+        assertEquals("00:00:01", daily.get(pen, "2026-01-02")?.time)
+        assertEquals(listOf(beforeMidnight, now), store.points(pen).map { it.ts })
+        store.recordReading(pen, 79, now + 1, ZoneId.of("UTC"))
+        assertEquals("16:00:01", daily.get(pen, "2026-01-01")?.time)
     }
 
     @Test fun newestFullReadingIsTheActualStart() {
@@ -185,6 +198,36 @@ class CycleRegressionTest {
         assertEquals(7, samples.sealed(pen).single().index)
     }
 
+    @Test fun oldOpenCycleContinuesAcrossUpgradeAndRemainsV3Readable() {
+        val name = SampleStore.dbName(pen)
+        db().use { d ->
+            d.execSQL("CREATE TABLE samples (ts INTEGER PRIMARY KEY, pct INTEGER NOT NULL)")
+            d.execSQL(
+                "CREATE TABLE cycles (idx INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    "start_ts INTEGER UNIQUE NOT NULL, end_ts INTEGER NOT NULL, manual INTEGER NOT NULL DEFAULT 0)",
+            )
+            d.execSQL("INSERT INTO cycles VALUES (7, ?, 0, 0)", arrayOf(t - 40 * day))
+            d.execSQL("INSERT INTO samples VALUES (?, 80)", arrayOf(t - 10 * day))
+            d.version = 3
+        }
+        val store = samples
+        store.prepare(pen)
+        assertEquals(t - 40 * day, store.cycle(pen).startTs)
+        store.recordReading(pen, 9, now)
+        app.openOrCreateDatabase(name, 0, null).use { d ->
+            assertEquals(3, d.version)
+            d.rawQuery("SELECT idx, start_ts, end_ts, manual FROM cycles", null).use {
+                assertEquals(1, it.count)
+                assertTrue(it.moveToFirst())
+                assertEquals(7, it.getInt(0))
+                assertEquals(t - 40 * day, it.getLong(1))
+                assertEquals(now, it.getLong(2))
+                assertEquals(0, it.getInt(3))
+            }
+        }
+        assertEquals(2, samples.count(pen))
+    }
+
     @Test fun legacyV3DataIsStillReadableAndDistinctFromANewPen() {
         // Control using literal 2.9 disk names and columns.
         val suffix = "_" + pen.replace(':', '_')
@@ -222,6 +265,8 @@ class CycleRegressionTest {
                 d.setTransactionSuccessful()
             } finally { d.endTransaction() }
         }
+        now += day
+        assertEquals(144, samples.count(pen))
         var lookups = 0
         val counted = object : ContextWrapper(app) {
             override fun getApplicationContext(): Context = this
