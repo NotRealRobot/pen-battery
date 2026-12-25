@@ -27,6 +27,18 @@ data class HistoryGroupView(
     val days: List<HistoryDayView>,
 )
 
+sealed interface HistoryDetail {
+    val key: String
+
+    data class Day(val day: HistoryDayView) : HistoryDetail {
+        override val key: String = "day-${day.date}"
+    }
+
+    data class Cycle(val group: HistoryGroupView) : HistoryDetail {
+        override val key: String = "cycle-${group.cycle.index}"
+    }
+}
+
 data class HistorySnapshot(
     val displayAddress: String?,
     val activeAddress: String?,
@@ -37,6 +49,7 @@ data class HistorySnapshot(
     val cycle: Cycle,
     val recentDays: List<HistoryDayView>,
     val groups: List<HistoryGroupView>,
+    val details: List<HistoryDetail>,
     val windowDays: Int,
 )
 
@@ -55,13 +68,15 @@ class HistoryAssembler(
         requestedLegacy: Boolean,
         expanded: Set<Int> = emptySet(),
     ): HistorySnapshot {
+        val window = history.lastDays(WINDOW_DAYS)
+        val today = window.first()
         val hasLegacy = samples.hasLegacyData()
         val showLegacy = hasLegacy && (activeAddress == null || requestedLegacy)
         val address = if (showLegacy) null else activeAddress
-        val sealed = samples.sealed(address).sortedBy { it.startTs }
-        val days = loadDays(address)
-        val window = history.lastDays(WINDOW_DAYS)
-        val today = window.first()
+        val sealed = samples.sealed(address)
+            .filter { dayOf(it.endTs, zone).format(DATE_FORMAT) <= today }
+            .sortedBy { it.startTs }
+        val days = loadDays(address, today)
         val points = window.asReversed().mapNotNull { date ->
             val record = days[date]?.summary ?: return@mapNotNull null
             val ts = record.timestampMillis(zone)
@@ -71,6 +86,7 @@ class HistoryAssembler(
             val rows = if (cycle.index in expanded) cycleDays(cycle, days, today) else emptyList()
             HistoryGroupView(cycle, index + 1, rows)
         }.asReversed()
+        val recentDays = ungroupedDays(days, sealed, window)
         return HistorySnapshot(
             displayAddress = address,
             activeAddress = activeAddress,
@@ -79,14 +95,16 @@ class HistoryAssembler(
             points = points,
             sealed = sealed,
             cycle = samples.cycle(address),
-            recentDays = ungroupedDays(days, sealed, window),
+            recentDays = recentDays,
             groups = groups,
+            details = detailItems(recentDays, groups),
             windowDays = WINDOW_DAYS,
         )
     }
 
     fun export(address: String?, header: String): HistoryExport {
-        val records = loadDays(address).values.map { it.summary }
+        val today = history.lastDays(1).first()
+        val records = loadDays(address, today).values.map { it.summary }
         val csv = buildString {
             append('\uFEFF').append(header).append("\r\n")
             for (day in records) {
@@ -107,13 +125,16 @@ class HistoryAssembler(
         return DayRecord(date, last.pct, time, points.size, countExact = false)
     }
 
-    private fun loadDays(address: String?): Map<String, Day> {
-        val daily = history.dailyRecords(address).associateBy { it.date }
+    private fun loadDays(address: String?, today: String): Map<String, Day> {
+        val daily = history.dailyRecords(address)
+            .filter { it.date <= today }
+            .associateBy { it.date }
         // 一次有上限的查询，代替每个周期每天两次开库。日表可覆盖已裁剪的旧日期。
         val localZone = zone
         val points = samples.points(address).groupBy { dayOf(it.ts, localZone).format(DATE_FORMAT) }
         val days = sortedMapOf<String, Day>()
         for (date in daily.keys + points.keys) {
+            if (date > today) continue
             val retained = points[date].orEmpty()
             val row = daily[date]
             val latest = retained.lastOrNull()
@@ -156,7 +177,7 @@ class HistoryAssembler(
         val boundary = if (end > 0) dayOf(end, zone).format(DATE_FORMAT) else null
         val rows = sortedMapOf<String, HistoryDayView>(reverseOrder())
         for (date in window) {
-            if (boundary == null || date >= boundary) rows[date] = HistoryDayView(date, null, date == today)
+            if (boundary == null || date > boundary) rows[date] = HistoryDayView(date, null, date == today)
         }
         for ((date, day) in days) {
             if (date > today) continue
@@ -165,6 +186,51 @@ class HistoryAssembler(
         }
         return rows.values.toList()
     }
+
+    private fun detailItems(
+        recentDays: List<HistoryDayView>,
+        groups: List<HistoryGroupView>,
+    ): List<HistoryDetail> {
+        data class Entry(
+            val timestamp: Long,
+            val date: String,
+            val cycleFirst: Boolean,
+            val detail: HistoryDetail,
+        )
+
+        val entries = buildList {
+            recentDays.forEach { day ->
+                add(
+                    Entry(
+                        timestamp = day.record?.timestampMillis(zone) ?: startOfDayMillis(day.date),
+                        date = day.date,
+                        cycleFirst = false,
+                        detail = HistoryDetail.Day(day),
+                    ),
+                )
+            }
+            groups.forEach { group ->
+                add(
+                    Entry(
+                        timestamp = group.cycle.endTs,
+                        date = dayOf(group.cycle.endTs, zone).format(DATE_FORMAT),
+                        cycleFirst = true,
+                        detail = HistoryDetail.Cycle(group),
+                    ),
+                )
+            }
+        }
+        return entries.sortedWith(
+            compareByDescending<Entry> { it.timestamp }
+                .thenByDescending { it.date }
+                .thenByDescending { it.cycleFirst },
+        ).map { it.detail }
+    }
+
+    private fun startOfDayMillis(date: String): Long =
+        runCatching {
+            LocalDate.parse(date, DATE_FORMAT).atStartOfDay(zone).toInstant().toEpochMilli()
+        }.getOrDefault(Long.MIN_VALUE)
 
     private fun cycleDays(cycle: SealedCycle, days: Map<String, Day>, today: String): List<HistoryDayView> {
         val first = dayOf(cycle.startTs, zone)
