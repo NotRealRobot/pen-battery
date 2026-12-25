@@ -60,10 +60,11 @@ class PenBatteryViewModel @JvmOverloads constructor(
     private var promptJob: Job? = null
     private var refreshJob: Job? = null
     private var requestedLegacy = false
+    private var activeHistory: String? = null
+    private var queryRevision = 0L
 
     init {
         syncMode()
-        viewModelScope.launch { refreshDerivedState() }
     }
 
     fun onForegroundChanged(isForeground: Boolean) {
@@ -99,6 +100,33 @@ class PenBatteryViewModel @JvmOverloads constructor(
 
     /** Re-evaluates permission, Bluetooth, paired target and the single GATT session. */
     fun syncMode() {
+        val before = _ui.value.connection
+        syncConnection()
+        val current = _ui.value.connection
+        val address = targetStore.historyAddress()
+        if (_ui.value.historyRevision == 0L || address != activeHistory ||
+            before.targetAddress != current.targetAddress || before.supported != current.supported
+        ) {
+            activeHistory = address
+            requestedLegacy = false
+            reloadScope()
+        }
+    }
+
+    private fun reloadScope() {
+        _ui.update {
+            it.copy(
+                historyRevision = it.historyRevision + 1,
+                history = null,
+                openCycles = emptySet(),
+                stats = AboutStats(),
+                connection = it.connection.copy(todayReads = 0, recordedDays = 0),
+            )
+        }
+        viewModelScope.launch { refreshDerivedState() }
+    }
+
+    private fun syncConnection() {
         val app = getApplication<Application>()
         val bluetoothOn = adapter()?.isEnabled == true
         val permission = hasBluetoothPermission()
@@ -316,7 +344,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
         val snapshot = _ui.value.history ?: return
         if (!snapshot.canToggleLegacy) return
         requestedLegacy = !snapshot.showLegacy
-        viewModelScope.launch { refreshDerivedState() }
+        reloadScope()
     }
 
     fun toggleCycle(index: Int) {
@@ -328,12 +356,16 @@ class PenBatteryViewModel @JvmOverloads constructor(
     }
 
     private suspend fun refreshDerivedState() {
+        // IO 可能乱序返回。只在主线程捕获范围、决定是否发布结果。
+        val revision = ++queryRevision
+        val activeAddress = activeHistory
+        val legacy = requestedLegacy
         val derived = withContext(ioDispatcher) {
-            val activeAddress = targetStore.historyAddress()
-            val snapshot = assembler.snapshot(activeAddress, requestedLegacy)
+            val snapshot = assembler.snapshot(activeAddress, legacy)
             val stats = readStats(activeAddress)
             snapshot to stats
         }
+        if (revision != queryRevision) return
         val snapshot = derived.first
         if (!snapshot.showLegacy && requestedLegacy) requestedLegacy = false
         _ui.update { state ->
@@ -373,34 +405,30 @@ class PenBatteryViewModel @JvmOverloads constructor(
         )
     }
 
-    fun startCycle() {
-        val snapshot = _ui.value.history ?: return
-        val address = snapshot.displayAddress ?: return
-        if (_ui.value.connection.shouldMask) return
-        viewModelScope.launch {
-            withContext(ioDispatcher) { sampleStore.startNow(address, HistoryAssembler.WINDOW_DAYS) }
-            refreshDerivedState()
-        }
+    fun startCycle(target: HistoryTarget) = changeHistory(target) {
+        sampleStore.startNow(requireNotNull(target.address), HistoryAssembler.WINDOW_DAYS)
     }
 
-    fun endCycle() {
-        val snapshot = _ui.value.history ?: return
-        val address = snapshot.displayAddress ?: return
-        if (_ui.value.connection.shouldMask) return
-        viewModelScope.launch {
-            withContext(ioDispatcher) { sampleStore.endNow(address, HistoryAssembler.WINDOW_DAYS) }
-            refreshDerivedState()
-        }
+    fun endCycle(target: HistoryTarget) = changeHistory(target) {
+        sampleStore.endNow(requireNotNull(target.address), HistoryAssembler.WINDOW_DAYS)
     }
 
-    fun clearDisplayedHistory() {
-        val snapshot = _ui.value.history ?: return
-        if (_ui.value.connection.shouldMask && !snapshot.showLegacy) return
-        val address = snapshot.displayAddress
+    fun clearDisplayedHistory(target: HistoryTarget) = changeHistory(target, clear = true) {
+        sampleStore.clear(target.address)
+        historyStore.clear(target.address)
+    }
+
+    private fun changeHistory(target: HistoryTarget, clear: Boolean = false, write: () -> Unit) {
         viewModelScope.launch {
-            withContext(ioDispatcher) {
-                sampleStore.clear(address)
-                historyStore.clear(address)
+            recordMutex.withLock {
+                val state = _ui.value
+                val current = state.historyTarget ?: return@launch
+                if (target.revision != current.revision || target.address != current.address) return@launch
+                if (target.address == null && state.history?.showLegacy != true) return@launch
+                if (!clear && (target.address == null || target.cycle != current.cycle ||
+                        state.connection.shouldMask)
+                ) return@launch
+                withContext(ioDispatcher) { write() }
             }
             refreshDerivedState()
         }
@@ -448,7 +476,6 @@ class PenBatteryViewModel @JvmOverloads constructor(
         if (device != null) targetStore.pick(device)
         _ui.update { it.copy(deviceChoices = null) }
         syncMode()
-        viewModelScope.launch { refreshDerivedState() }
     }
 
     fun diagnosticsText(): String {
