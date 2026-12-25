@@ -98,7 +98,6 @@
     <string name="link_switch_device">Choose a device</string>
     <string name="status_bt_off">Turn on Bluetooth</string>
     <string name="disabled_stats">Readings paused</string>
-    <string name="disabled_trend">Recording stopped</string>
     <string name="disabled_source">Not verified</string>
     <string name="last_update">Updated</string>
 
