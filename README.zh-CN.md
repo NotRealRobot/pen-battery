@@ -7,7 +7,7 @@
 [English](README.md) · **简体中文**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![版本：2.10.0](https://img.shields.io/badge/release-2.10.0-3F6500)](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0)
+[![版本：2.10.1](https://img.shields.io/badge/release-2.10.1-3F6500)](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.1)
 ![Android 13+](https://img.shields.io/badge/Android-13%2B-2d2d2d?logo=android&logoColor=8bc34a)
 ![语言：Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%C2%B7%20Material%203%20Expressive-7f52ff?logo=kotlin&logoColor=white)
 ![网络：无](https://img.shields.io/badge/INTERNET-从未申请-4c1?logo=networkx&logoColor=white)
@@ -48,18 +48,19 @@
 
 ## 🆕 当前版本
 
-**2.10.0 (84)** 是首个 Kotlin/Compose 公开版本。界面以 Material 3 Expressive 重建，
-启用 Mineral Paper 图标体系，同时保留按笔记录、数据迁移、GATT 轮询兜底与四语言支持。
+**2.10.1 (85)** 是 2.10.0 之后的历史与蓝牙可靠性更新。它把危险的确认操作绑定到具体触控笔与周期，
+串行化历史写入，使周期不受 30 天图表窗口限制，并统一明细、CSV 与时钟回拨边界；同时保留
+GATT 轮询兜底、已解绑设备浏览与四语言支持。
 
-- [下载 `app-release.apk`](https://github.com/NotRealRobot/pen-battery/releases/download/v2.10.0/app-release.apk)
-- [发布说明](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) ·
-  [与 2.9.0 的差异](https://github.com/NotRealRobot/pen-battery/compare/v2.9.0...v2.10.0)
-- Android 13 及以上 · 与 2.9.0 同签名密钥 · 覆盖安装保留历史记录
-- SHA-256：`9edbe3bfec516cff3fccf57ea8513001c22bf6640e77be057185b737c3ca0e50`
+- [下载 `app-release.apk`](https://github.com/NotRealRobot/pen-battery/releases/download/v2.10.1/app-release.apk)
+- [发布说明](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.1) ·
+  [与 2.10.0 的差异](https://github.com/NotRealRobot/pen-battery/compare/v2.10.0...v2.10.1)
+- Android 13 及以上 · 与 2.10.0 同签名密钥 · 覆盖安装保留历史记录
+- SHA-256：`d0f4b92d39cac2f21391caa9a9f23c48d1981832db24ace1ab1bab08896ba1de`
 
 ## 📥 安装
 
-请从 [v2.10.0](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) 或本仓库的[最新发布页](https://github.com/NotRealRobot/pen-battery/releases/latest)下载 `app-release.apk`。它由项目发布密钥签名，签名证书 SHA-1 为
+请从 [v2.10.1](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.1) 或本仓库的[最新发布页](https://github.com/NotRealRobot/pen-battery/releases/latest)下载 `app-release.apk`。它由项目发布密钥签名，签名证书 SHA-1 为
 `4374fe36ebc1326bc9be2e338ecfaae675e6de3a` —— 后续版本沿用同一把密钥，因此覆盖安装会保留已记录的历史。
 
 从源码构建：

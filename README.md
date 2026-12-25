@@ -8,7 +8,7 @@ never shows it.
 **English** · [简体中文](README.zh-CN.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Release: 2.10.0](https://img.shields.io/badge/release-2.10.0-3F6500)](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0)
+[![Release: 2.10.1](https://img.shields.io/badge/release-2.10.1-3F6500)](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.1)
 ![Android 13+](https://img.shields.io/badge/Android-13%2B-2d2d2d?logo=android&logoColor=8bc34a)
 ![Language: Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%C2%B7%20Material%203%20Expressive-7f52ff?logo=kotlin&logoColor=white)
 ![Network: none](https://img.shields.io/badge/INTERNET-never%20requested-4c1?logo=networkx&logoColor=white)
@@ -54,19 +54,20 @@ directly over GATT and records the readings locally.
 
 ## 🆕 Latest release
 
-**2.10.0 (84)** is the first public Kotlin/Compose release. It rebuilds the interface with
-Material 3 Expressive, introduces the Mineral Paper icon family, and keeps per-pen history,
-data migration, the GATT polling fallback and four-language support.
+**2.10.1 (85)** is a history and Bluetooth reliability update for 2.10.0. It binds destructive
+confirmations to the exact pen and cycle, serializes history writes, keeps cycles independent of
+the 30-day chart window, and aligns detail, CSV and clock-rollback boundaries while preserving
+the GATT polling fallback, saved-pen access and four-language support.
 
-- [Download `app-release.apk`](https://github.com/NotRealRobot/pen-battery/releases/download/v2.10.0/app-release.apk)
-- [Release notes](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) ·
-  [Changes since 2.9.0](https://github.com/NotRealRobot/pen-battery/compare/v2.9.0...v2.10.0)
-- Android 13+ · same signing key as 2.9.0 · in-place upgrades keep recorded history
-- SHA-256: `9edbe3bfec516cff3fccf57ea8513001c22bf6640e77be057185b737c3ca0e50`
+- [Download `app-release.apk`](https://github.com/NotRealRobot/pen-battery/releases/download/v2.10.1/app-release.apk)
+- [Release notes](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.1) ·
+  [Changes since 2.10.0](https://github.com/NotRealRobot/pen-battery/compare/v2.10.0...v2.10.1)
+- Android 13+ · same signing key as 2.10.0 · in-place upgrades keep recorded history
+- SHA-256: `d0f4b92d39cac2f21391caa9a9f23c48d1981832db24ace1ab1bab08896ba1de`
 
 ## ⬇️ Installation
 
-Install `app-release.apk` from [v2.10.0](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.0) or the repository's [latest release](https://github.com/NotRealRobot/pen-battery/releases/latest). It is signed with the project's
+Install `app-release.apk` from [v2.10.1](https://github.com/NotRealRobot/pen-battery/releases/tag/v2.10.1) or the repository's [latest release](https://github.com/NotRealRobot/pen-battery/releases/latest). It is signed with the project's
 release key — signing certificate SHA-1 `4374fe36ebc1326bc9be2e338ecfaae675e6de3a` — and later
 releases use the same key, so updating in place keeps the recorded history.
 
