@@ -17,7 +17,6 @@ import com.playbuddy.penbattery.storage.HistoryStore
 import com.playbuddy.penbattery.storage.PenTargetStore
 import com.playbuddy.penbattery.storage.SampleStore
 import java.text.SimpleDateFormat
-import java.time.LocalDate
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

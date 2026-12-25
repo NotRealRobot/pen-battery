@@ -1,7 +1,6 @@
 package com.playbuddy.penbattery.bluetooth
 
 import android.app.Application
-import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor

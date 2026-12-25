@@ -90,7 +90,6 @@
     <string name="link_switch_device">點我切換連線裝置</string>
     <string name="status_bt_off">請開啟藍牙</string>
     <string name="disabled_stats">讀數已凍結</string>
-    <string name="disabled_trend">已停止紀錄</string>
     <string name="disabled_source">此裝置未經驗證</string>
     <string name="last_update">最後更新</string>
 

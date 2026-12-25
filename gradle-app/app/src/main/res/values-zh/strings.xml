@@ -90,7 +90,6 @@
     <string name="link_switch_device">点我切换连接设备</string>
     <string name="status_bt_off">请打开蓝牙</string>
     <string name="disabled_stats">读数已冻结</string>
-    <string name="disabled_trend">已停止记录</string>
     <string name="disabled_source">此设备未验证</string>
     <string name="last_update">最后更新</string>
 
