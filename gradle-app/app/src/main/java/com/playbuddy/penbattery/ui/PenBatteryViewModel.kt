@@ -519,6 +519,6 @@ class PenBatteryViewModel @JvmOverloads constructor(
     companion object {
         const val NO_TARGET_PROMPT_MS = 8_000L
         const val REFRESH_TIMEOUT_MS = 12_000L
-        private val CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+        private val CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     }
 }

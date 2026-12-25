@@ -123,6 +123,7 @@
     <string name="gatt_no_service">没找到电池服务 0x180F</string>
     <string name="gatt_no_char">没有电量特征 0x2A19</string>
     <string name="gatt_subscribing">正在建立订阅…</string>
+    <string name="gatt_retry_read">暂未收到新读数，正在重试</string>
     <string name="gatt_ready">就绪</string>
 
     <string name="src_read">读取</string>

@@ -132,6 +132,7 @@
     <string name="gatt_no_service">Battery service 0x180F not found</string>
     <string name="gatt_no_char">Battery Level characteristic 0x2A19 not found</string>
     <string name="gatt_subscribing">Subscribing…</string>
+    <string name="gatt_retry_read">No new reading · retrying</string>
     <string name="gatt_ready">Ready</string>
 
     <string name="src_read">read</string>

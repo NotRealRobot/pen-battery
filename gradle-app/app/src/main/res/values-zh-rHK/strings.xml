@@ -122,6 +122,7 @@
     <string name="gatt_no_service">找不到電池服務 0x180F</string>
     <string name="gatt_no_char">找不到電量特徵 0x2A19</string>
     <string name="gatt_subscribing">正在建立訂閱…</string>
+    <string name="gatt_retry_read">暫未收到新讀數，正在重試</string>
     <string name="gatt_ready">就緒</string>
 
     <string name="src_read">讀取</string>

@@ -49,6 +49,7 @@ class PenGattClient(
     private var active = false
     private var readOnly = false
     private var subscribeFailures = 0
+    private var readFailures = 0
     private var connectedAt = -1L
 
     fun start() {
@@ -94,6 +95,7 @@ class PenGattClient(
         level = null
         step = Step.IDLE
         connectedAt = -1L
+        readFailures = 0
         if (previous == null) return
         try {
             previous.disconnect()
@@ -109,6 +111,8 @@ class PenGattClient(
     }
 
     private fun retry(status: Int) {
+        // 等待 CCCD 时断连也属于订阅失败。超时与断连汇合后只计一次。
+        if (step == Step.SUBSCRIBE) subscribeFailed()
         val delay = if (connectedAt >= 0 && SystemClock.elapsedRealtime() - connectedAt >= 60_000L) {
             8_000L
         } else {
@@ -138,7 +142,6 @@ class PenGattClient(
 
     private fun onTimeout() {
         Log.i(TAG, "GATT operation timed out: $step")
-        if (step == Step.SUBSCRIBE) subscribeFailed()
         retry(BluetoothGatt.GATT_FAILURE)
     }
 
@@ -164,10 +167,19 @@ class PenGattClient(
             if (current.readCharacteristic(characteristic)) {
                 await(Step.READ, OP_TIMEOUT_MS)
             } else {
-                main.postDelayed(poll, POLL_MS)
+                readFailed()
             }
         } catch (_: SecurityException) {
             permissionLost()
+        }
+    }
+
+    private fun readFailed() {
+        if (++readFailures >= MAX_READ_FAILURES) {
+            retry(BluetoothGatt.GATT_FAILURE)
+        } else {
+            sink.onStatus(R.string.gatt_retry_read)
+            main.postDelayed(poll, POLL_MS)
         }
     }
 
@@ -276,8 +288,10 @@ class PenGattClient(
                 step = Step.IDLE
                 if (status == BluetoothGatt.GATT_SUCCESS && deliver(value, R.string.src_read)) {
                     sink.onStatus(R.string.gatt_ready)
+                    main.postDelayed(poll, POLL_MS)
+                } else {
+                    readFailed()
                 }
-                main.postDelayed(poll, POLL_MS)
             }
         }
 
@@ -298,6 +312,7 @@ class PenGattClient(
         if (value == null || value.size != 1) return false
         val pct = value[0].toInt() and 0xFF
         if (pct !in 0..100) return false
+        readFailures = 0
         sink.onPct(pct, sourceRes)
         return true
     }
@@ -311,6 +326,7 @@ class PenGattClient(
         const val OP_TIMEOUT_MS = 5_000L
         const val CCCD_TIMEOUT_MS = 3_000L
         const val MAX_SUBSCRIBE_FAILURES = 3
+        const val MAX_READ_FAILURES = 3
         private const val TAG = "PenBattery"
     }
 }
