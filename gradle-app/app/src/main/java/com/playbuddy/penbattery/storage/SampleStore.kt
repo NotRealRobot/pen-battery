@@ -5,15 +5,10 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import android.util.Log
-import java.time.Instant
-import java.time.LocalDate
+import androidx.core.database.sqlite.transaction
 import java.time.ZoneId
 
-/**
- * Per-pen sample series and sealed cycles. The v3 SQLite schema is kept byte-for-byte compatible
- * with 2.9 so an older APK can still open data written by the Compose implementation.
- */
+/** 保留 2.9 的 v3 表、文件名和周期主键，升级及回退都不要求重建历史。 */
 class SampleStore(
     context: Context,
     private val history: HistoryStore,
@@ -21,200 +16,199 @@ class SampleStore(
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     private val appContext = context.applicationContext
+    private val prepared = mutableSetOf<String?>()
 
-    fun record(address: String?, pct: Int) {
-        if (pct !in 0..100) return
-        database(address).use { helper ->
-            val db = helper.writableDatabase
-            db.beginTransaction()
-            try {
-                recordLocked(address, db, pct)
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
+    // 一次只有一支笔采集。所有实例共用写锁，避免两个 helper 之间的检查/写入竞争。
+    private inline fun <T> write(address: String?, block: (SQLiteDatabase) -> T): T =
+        synchronized(writer) {
+            database(address).use { helper ->
+                helper.writableDatabase.transaction { block(this) }
             }
+        }
+
+    /** 每次打开一份旧历史只补一次。开始遍历前持有写事务，清空后不能再回放旧游标。 */
+    fun prepare(address: String?) = synchronized(writer) {
+        if (address !in prepared) {
+            sealCompleted(address)
+            prepared.add(address)
         }
     }
 
-    private fun recordLocked(address: String?, db: SQLiteDatabase, pct: Int) {
-        var lastTs = -1L
-        var lastPct = -1
-        db.rawQuery("SELECT ts, pct FROM samples ORDER BY ts DESC LIMIT 1", null).use { cursor ->
-            if (cursor.moveToFirst()) {
-                lastTs = cursor.getLong(0)
-                lastPct = cursor.getInt(1)
+    fun recordReading(address: String, pct: Int, receivedAt: Long) = synchronized(writer) {
+        if (pct !in 0..100) return@synchronized
+        prepare(address)
+        write(address) { db -> recordLocked(address, db, pct, receivedAt) }
+        history.recordAt(address, pct, receivedAt)
+    }
+
+    fun record(address: String?, pct: Int) {
+        if (pct !in 0..100) return
+        write(address) { db -> recordLocked(address, db, pct, nowMillis()) }
+    }
+
+    private fun recordLocked(address: String?, db: SQLiteDatabase, pct: Int, event: Long) {
+        val until = upperBound(event)
+        val last = lastPoint(db, until)
+        val previous = last?.ts ?: -1L
+        val open = openStart(db, until)
+        val lastEnd = latestClosed(db, until)?.endTs ?: -1L
+        // 同一毫秒内仍需有序，但昨天或明天的错误系统时间不能决定今天的主键。
+        val ts = maxOf(event, maxOf(previous, open, lastEnd) + 1)
+        val boundary = ((pct <= LOW_PCT || pct == FULL_PCT) && open > previous) ||
+            (pct == FULL_PCT && lastEnd > previous)
+        if (last?.pct == pct && !boundary && ts - previous < DEDUP_MS &&
+            dayOf(previous, zone) == dayOf(ts, zone)
+        ) {
+            if (pct != FULL_PCT) return
+            // 满电去重保留最后一次。上轮终点若也为 100%，不能移动那一条。
+            if (lastEnd < previous) {
+                db.execSQL("UPDATE samples SET ts = ? WHERE ts = ?", arrayOf(ts, previous))
+                return
             }
         }
-        val open = openStart(db)
-        val lastEnd = latestEnd(db)
-        val now = maxOf(nowMillis(), maxOf(lastTs, maxOf(open, lastEnd)) + 1)
-        val boundary = ((pct <= LOW_PCT || pct == FULL_PCT) && open > lastTs) ||
-            (pct == FULL_PCT && lastEnd > lastTs)
-        if (lastPct == pct && now - lastTs < DEDUP_MS && !boundary) return
 
         db.insertOrThrow("samples", null, ContentValues().apply {
-            put("ts", now)
+            put("ts", ts)
             put("pct", pct)
         })
-        if (pct >= FULL_PCT) closeOpen(db, now)
-        if (pct <= LOW_PCT) sealInto(address, db)
+        if (pct == FULL_PCT && open > lastEnd) {
+            sealRow(db, open, ts, manual = false)
+        } else if (pct <= LOW_PCT) {
+            val start = activeStart(db, address, lastEnd, open, ts - 1)
+            if (start > 0) sealRow(db, start, ts, manual = false)
+        }
 
+        // 满电后若迟迟不到低电量，仍需保留起点。总量上限包括这一条。
+        val anchor = fullSince(db, lastEnd, ts)
         db.execSQL(
-            "DELETE FROM samples WHERE ts < " +
-                "(SELECT MIN(ts) FROM (SELECT ts FROM samples ORDER BY ts DESC LIMIT ?))",
-            arrayOf<Any>(MAX_POINTS),
+            "DELETE FROM samples WHERE ts IN " +
+                "(SELECT ts FROM samples WHERE ts != ? ORDER BY ts DESC LIMIT -1 OFFSET ?)",
+            arrayOf<Any>(anchor, if (anchor > 0) MAX_POINTS - 1 else MAX_POINTS),
         )
     }
 
     fun recent(address: String?, days: Int): List<SamplePoint> {
-        val today = Instant.ofEpochMilli(nowMillis()).atZone(zone).toLocalDate()
-        val from = today.minusDays((days - 1).toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
-        val result = mutableListOf<SamplePoint>()
+        val now = nowMillis()
+        val from = dayOf(now, zone).minusDays(days - 1L).atStartOfDay(zone).toInstant().toEpochMilli()
+        return points(address, from, upperBound(now))
+    }
+
+    fun points(address: String?, from: Long = 0, to: Long = upperBound(nowMillis())): List<SamplePoint> =
         database(address).use { helper ->
             helper.readableDatabase.rawQuery(
-                "SELECT ts, pct FROM samples WHERE ts >= ? ORDER BY ts ASC",
-                arrayOf(from.toString()),
+                "SELECT ts, pct FROM samples WHERE ts BETWEEN ? AND ? ORDER BY ts",
+                arrayOf(from.toString(), to.toString()),
             ).use { cursor ->
-                while (cursor.moveToNext()) result += SamplePoint(cursor.getLong(0), cursor.getInt(1))
-            }
-        }
-        return result
-    }
-
-    fun cycle(address: String?, days: Int, seedStartMs: Long): Cycle {
-        var start = if (seedStartMs > 0) seedStartMs else -1L
-        var end = -1L
-        recent(address, days).forEach { point ->
-            if (point.pct >= FULL_PCT) {
-                start = point.ts
-                end = -1L
-            } else if (start > 0 && point.ts > start && end < 0 && point.pct <= LOW_PCT) {
-                end = point.ts
-            }
-        }
-
-        var sealedStart = -1L
-        var sealedEnd = -1L
-        var sealedManual = false
-        var lastEnd = -1L
-        sealed(address).forEach { cycle ->
-            if (cycle.endTs > lastEnd) lastEnd = cycle.endTs
-            if (cycle.startTs > sealedStart) {
-                sealedStart = cycle.startTs
-                sealedEnd = cycle.endTs
-                sealedManual = cycle.manual
-            }
-        }
-
-        val open = openStart(address)
-        if (sealedStart > start) start = sealedStart
-        if (open > start) start = open
-
-        var manual = false
-        if (start > 0 && start == sealedStart) {
-            end = sealedEnd
-            manual = sealedManual
-        } else if (start > 0 && start == open) {
-            end = -1L
-        }
-        if (end < 0 && start > 0 && start < lastEnd) start = -1L
-        return Cycle(start, end, manual)
-    }
-
-    fun endNow(address: String?, days: Int): Boolean {
-        val cycle = cycle(address, days, history.lastFullTs(address))
-        if (cycle.startTs <= 0 || cycle.endTs > 0) return false
-        database(address).use { helper ->
-            val db = helper.writableDatabase
-            val end = maxOf(nowMillis(), maxOf(cycle.startTs, latestSample(db)) + 1)
-            return sealRow(db, cycle.startTs, end, manual = true)
-        }
-    }
-
-    fun startNow(address: String?, days: Int): Boolean {
-        val cycle = cycle(address, days, history.lastFullTs(address))
-        if (cycle.startTs > 0 && cycle.endTs <= 0) return false
-        database(address).use { helper ->
-            val db = helper.writableDatabase
-            val prior = maxOf(latestSample(db), latestEnd(db))
-            val values = ContentValues().apply {
-                put("start_ts", maxOf(nowMillis(), prior + 1))
-                put("end_ts", 0)
-            }
-            return db.insertWithOnConflict("cycles", null, values, SQLiteDatabase.CONFLICT_IGNORE) > 0
-        }
-    }
-
-    fun sealCompleted(address: String?): Int =
-        database(address).use { helper -> sealInto(address, helper.writableDatabase) }
-
-    private fun sealInto(address: String?, db: SQLiteDatabase): Int {
-        var added = 0
-        var start = -1L
-        var lastEnd = latestEnd(db)
-        var open = openStart(db)
-        db.rawQuery("SELECT ts, pct FROM samples ORDER BY ts ASC", null).use { cursor ->
-            while (cursor.moveToNext()) {
-                val ts = cursor.getLong(0)
-                val pct = cursor.getInt(1)
-                if (pct >= FULL_PCT) {
-                    if (open > 0 && open < ts) {
-                        if (sealRow(db, open, ts, manual = false)) added++
-                        open = -1L
-                        lastEnd = maxOf(ts, lastEnd)
-                    }
-                    start = ts
-                } else if (pct <= LOW_PCT) {
-                    if (open > start && open > 0 && open < ts) {
-                        if (sealRow(db, open, ts, manual = false)) {
-                            added++
-                            lastEnd = maxOf(ts, lastEnd)
-                            Log.i(TAG, "Sealed manual cycle $open -> $ts")
-                        }
-                        open = -1L
-                        start = -1L
-                        continue
-                    }
-                    val candidate = if (start > 0) start else history.lastFullBefore(address, ts)
-                    if (candidate <= 0) {
-                        Log.i(TAG, "Low reading $pct% at $ts has no observed full start")
-                    } else if (start > 0 || candidate > lastEnd) {
-                        if (sealRow(db, candidate, ts, manual = false)) {
-                            added++
-                            lastEnd = maxOf(ts, lastEnd)
-                            Log.i(TAG, "Sealed cycle $candidate -> $ts")
-                        }
-                    }
-                    start = -1L
+                buildList {
+                    while (cursor.moveToNext()) add(SamplePoint(cursor.getLong(0), cursor.getInt(1)))
                 }
             }
         }
-        return added
+
+    fun cycle(address: String?): Cycle =
+        database(address).use { helper -> cycle(helper.readableDatabase, address, upperBound(nowMillis())) }
+
+    private fun cycle(db: SQLiteDatabase, address: String?, until: Long): Cycle {
+        val closed = latestClosed(db, until)
+        val start = activeStart(db, address, closed?.endTs ?: -1L, openStart(db, until), until)
+        return when {
+            start > 0 -> Cycle(start, -1, false)
+            closed != null -> Cycle(closed.startTs, closed.endTs, closed.manual)
+            else -> Cycle(-1, -1, false)
+        }
     }
+
+    private fun activeStart(db: SQLiteDatabase, address: String?, lastEnd: Long, open: Long, until: Long): Long {
+        if (open > lastEnd) return open
+        val full = fullSince(db, lastEnd, until)
+        if (full > 0) return full
+        // 旧版可能仅剩秒精度日表。手动结束前的满电不能被用作下一轮起点。
+        return history.lastFullBefore(address, until + 1).takeIf { it > lastEnd } ?: -1L
+    }
+
+    fun endNow(address: String?, expected: Cycle? = null): Boolean = write(address) { db ->
+        val now = nowMillis()
+        val until = upperBound(now)
+        val cycle = cycle(db, address, until)
+        if ((expected != null && cycle != expected) || cycle.startTs <= 0 || cycle.endTs > 0) return@write false
+        val end = maxOf(now, maxOf(cycle.startTs, lastPoint(db, until)?.ts ?: -1L) + 1)
+        sealRow(db, cycle.startTs, end, manual = true)
+    }
+
+    fun startNow(address: String?, expected: Cycle? = null): Boolean = write(address) { db ->
+        val now = nowMillis()
+        val until = upperBound(now)
+        val cycle = cycle(db, address, until)
+        if ((expected != null && cycle != expected) || (cycle.startTs > 0 && cycle.endTs <= 0)) return@write false
+        val prior = maxOf(lastPoint(db, until)?.ts ?: -1L, cycle.endTs)
+        val start = maxOf(now, prior + 1)
+        if (hasStart(db, start)) return@write false
+        db.insertOrThrow("cycles", null, ContentValues().apply {
+            put("start_ts", start)
+            put("end_ts", 0)
+        }) > 0
+    }
+
+    fun sealCompleted(address: String?): Int = write(address) { db ->
+        val until = upperBound(nowMillis())
+        var lastEnd = latestClosed(db, until)?.endTs ?: -1L
+        var open = openStart(db, until).takeIf { it > lastEnd } ?: -1L
+        var full = -1L
+        var added = 0
+        // 旧日表只读一次。按时间向前推进，避免低电量连续出现时重复读取整份日表。
+        val seeds = history.fullTimes(address).iterator()
+        var next = if (seeds.hasNext()) seeds.next() else Long.MAX_VALUE
+        var seed = -1L
+        db.rawQuery(
+            "SELECT ts, pct FROM samples WHERE ts BETWEEN ? AND ? ORDER BY ts",
+            arrayOf(lastEnd.toString(), until.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val ts = cursor.getLong(0)
+                val pct = cursor.getInt(1)
+                while (next < ts) {
+                    seed = next
+                    next = if (seeds.hasNext()) seeds.next() else Long.MAX_VALUE
+                }
+                val manual = open > 0 && open < ts
+                if (pct == FULL_PCT) {
+                    if (manual) {
+                        if (sealRow(db, open, ts, manual = false)) added++
+                        lastEnd = ts
+                        open = -1L
+                    }
+                    full = ts
+                } else if (pct <= LOW_PCT && ts > lastEnd) {
+                    val start = when {
+                        manual -> open
+                        full > 0 -> full
+                        seed > lastEnd -> seed
+                        else -> continue
+                    }
+                    if (sealRow(db, start, ts, manual = false)) added++
+                    if (manual) open = -1L
+                    lastEnd = ts
+                    full = -1L
+                }
+            }
+        }
+        added
+    }
+
+    private fun hasStart(db: SQLiteDatabase, start: Long): Boolean =
+        db.rawQuery("SELECT 1 FROM cycles WHERE start_ts = ?", arrayOf(start.toString())).use { it.moveToFirst() }
 
     private fun sealRow(db: SQLiteDatabase, startTs: Long, endTs: Long, manual: Boolean): Boolean {
         val values = ContentValues().apply {
             put("end_ts", endTs)
             put("manual", if (manual) 1 else 0)
         }
-        val updated = db.update(
-            "cycles",
-            values,
-            "start_ts = ? AND end_ts = 0",
-            arrayOf(startTs.toString()),
-        )
-        if (updated > 0) return true
+        // INSERT OR IGNORE 会在唯一键冲突时消耗 AUTOINCREMENT 序号。
+        if (hasStart(db, startTs)) {
+            return db.update("cycles", values, "start_ts = ? AND end_ts = 0", arrayOf(startTs.toString())) > 0
+        }
         values.put("start_ts", startTs)
-        return db.insertWithOnConflict("cycles", null, values, SQLiteDatabase.CONFLICT_IGNORE) > 0
-    }
-
-    private fun closeOpen(db: SQLiteDatabase, ts: Long) {
-        db.update(
-            "cycles",
-            ContentValues().apply { put("end_ts", ts) },
-            "end_ts = 0 AND start_ts < ?",
-            arrayOf(ts.toString()),
-        )
+        return db.insertOrThrow("cycles", null, values) > 0
     }
 
     fun sealed(address: String?): List<SealedCycle> {
@@ -225,12 +219,7 @@ class SampleStore(
                 null,
             ).use { cursor ->
                 while (cursor.moveToNext()) {
-                    result += SealedCycle(
-                        index = cursor.getInt(0),
-                        startTs = cursor.getLong(1),
-                        endTs = cursor.getLong(2),
-                        manual = cursor.getInt(3) != 0,
-                    )
+                    result += cursor.asCycle()
                 }
             }
         }
@@ -281,35 +270,47 @@ class SampleStore(
     }
 
     fun clear(address: String?) {
-        database(address).use { helper ->
-            val db = helper.writableDatabase
-            db.beginTransaction()
-            try {
+        synchronized(writer) {
+            write(address) { db ->
                 db.delete("samples", null, null)
                 db.delete("cycles", null, null)
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
             }
+            history.clear(address)
+            prepared.add(address)
         }
     }
 
-    private fun openStart(address: String?): Long =
-        database(address).use { latestTimestamp(it.readableDatabase, "SELECT MAX(start_ts) FROM cycles WHERE end_ts = 0") }
+    private fun upperBound(now: Long): Long {
+        val tomorrow = dayOf(now, zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return minOf(tomorrow - 1, now + 999)
+    }
 
-    private fun openStart(db: SQLiteDatabase): Long =
-        latestTimestamp(db, "SELECT MAX(start_ts) FROM cycles WHERE end_ts = 0")
+    private fun lastPoint(db: SQLiteDatabase, until: Long): SamplePoint? =
+        db.rawQuery(
+            "SELECT ts, pct FROM samples WHERE ts <= ? ORDER BY ts DESC LIMIT 1",
+            arrayOf(until.toString()),
+        ).use { if (it.moveToFirst()) SamplePoint(it.getLong(0), it.getInt(1)) else null }
 
-    private fun latestEnd(db: SQLiteDatabase): Long =
-        latestTimestamp(db, "SELECT MAX(end_ts) FROM cycles WHERE end_ts > 0")
+    private fun openStart(db: SQLiteDatabase, until: Long): Long =
+        db.rawQuery(
+            "SELECT MAX(start_ts) FROM cycles WHERE end_ts = 0 AND start_ts <= ?",
+            arrayOf(until.toString()),
+        ).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L }
 
-    private fun latestSample(db: SQLiteDatabase): Long =
-        latestTimestamp(db, "SELECT MAX(ts) FROM samples")
+    private fun fullSince(db: SQLiteDatabase, lastEnd: Long, until: Long): Long =
+        db.rawQuery(
+            "SELECT MAX(ts) FROM samples WHERE pct = 100 AND ts BETWEEN ? AND ?",
+            arrayOf(lastEnd.toString(), until.toString()),
+        ).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L }
 
-    private fun latestTimestamp(db: SQLiteDatabase, query: String): Long =
-        db.rawQuery(query, null).use { cursor: Cursor ->
-            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
-        }
+    private fun latestClosed(db: SQLiteDatabase, until: Long): SealedCycle? =
+        db.rawQuery(
+            "SELECT idx, start_ts, end_ts, manual FROM cycles WHERE end_ts BETWEEN 1 AND ? " +
+                "ORDER BY end_ts DESC, start_ts DESC LIMIT 1",
+            arrayOf(until.toString()),
+        ).use { if (it.moveToFirst()) it.asCycle() else null }
+
+    private fun Cursor.asCycle() = SealedCycle(getInt(0), getLong(1), getLong(2), getInt(3) != 0)
 
     private fun database(address: String?): Db = Db(address)
 
@@ -335,7 +336,7 @@ class SampleStore(
         const val LOW_PCT = 10
         const val DEDUP_MS = 10 * 60_000L
         const val MAX_POINTS = 20_000
-        private const val TAG = "SampleStore"
+        private val writer = Any()
 
         fun dbName(address: String?): String =
             "pen_battery_samples${penStorageSuffix(address)}.db"
