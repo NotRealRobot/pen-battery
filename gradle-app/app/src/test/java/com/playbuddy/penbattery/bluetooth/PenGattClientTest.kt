@@ -146,6 +146,15 @@ class PenGattClientTest {
 
     @Test
     fun subscribeDegradesToPollingOnlyAfterConsecutiveFailures() {
+        checkSubscriptionFallback(disconnect = false)
+    }
+
+    @Test
+    fun disconnectDuringDescriptorWriteAlsoDegradesToPolling() {
+        checkSubscriptionFallback(disconnect = true)
+    }
+
+    private fun checkSubscriptionFallback(disconnect: Boolean) {
         val device = ShadowBluetoothDevice.newInstance(TestFixtures.address(0x61))
         val shadowDevice: ShadowBluetoothDevice = Shadow.extract(device)
         val notifiable = BluetoothGattCharacteristic(
@@ -180,7 +189,16 @@ class PenGattClientTest {
 
         for (attempt in 1..PenGattClient.MAX_SUBSCRIBE_FAILURES) {
             assertEquals(attempt, statuses.count { it == R.string.gatt_subscribing })
-            main.idleFor(Duration.ofSeconds(40))
+            if (disconnect) {
+                val connection = shadowDevice.bluetoothGatts.last()
+                val transport = Shadow.extract<ReadGattShadow>(connection)
+                transport.gattCallback.onConnectionStateChange(
+                    connection, BluetoothGatt.GATT_FAILURE, BluetoothProfile.STATE_DISCONNECTED,
+                )
+                main.idleFor(Duration.ofSeconds(30))
+            } else {
+                main.idleFor(Duration.ofSeconds(40))
+            }
         }
 
         assertEquals(
@@ -193,6 +211,42 @@ class PenGattClientTest {
         )
         val last: ReadGattShadow = Shadow.extract(shadowDevice.bluetoothGatts[PenGattClient.MAX_SUBSCRIBE_FAILURES])
         assertEquals(1, last.reads)
+        degrading.stop()
+    }
+
+    @Test
+    fun rejectedReadsAndInvalidRepliesClearReadyUntilAValidNotification() {
+        session.start()
+        main.idle()
+        val first = gatt(0)
+        val transport = Shadow.extract<ReadGattShadow>(first)
+        finishRead(first, 88)
+        assertEquals(R.string.gatt_ready, statuses.last())
+        transport.acceptRead = false
+        session.readNow()
+        assertEquals(R.string.gatt_retry_read, statuses.last())
+        transport.acceptRead = true
+        session.readNow()
+        finishRead(first, 255)
+        assertEquals(R.string.gatt_retry_read, statuses.last())
+        transport.gattCallback.onCharacteristicChanged(first, level, byteArrayOf(87))
+        main.idle()
+        assertEquals(R.string.gatt_ready, statuses.last())
+        assertEquals(listOf(88, 87), levels)
+        repeat(PenGattClient.MAX_READ_FAILURES) {
+            main.idleFor(Duration.ofMillis(PenGattClient.POLL_MS))
+            transport.gattCallback.onCharacteristicRead(first, level, byteArrayOf(90), BluetoothGatt.GATT_FAILURE)
+            main.idle()
+            if (it == 0) assertEquals(R.string.gatt_retry_read, statuses.last())
+        }
+        assertTrue(transport.isClosed)
+        assertEquals(R.string.gatt_disconnected, statuses.last())
+        // 持续一分钟以上的连接走较短的退避，必须在新读请求超时前送回读数。
+        main.idleFor(Duration.ofSeconds(8))
+        finishRead(gatt(1), 83)
+        assertEquals(R.string.gatt_ready, statuses.last())
+        assertEquals(listOf(88, 87, 83), levels)
+        session.stop()
     }
 
     private fun gatt(index: Int): BluetoothGatt = deviceShadow.bluetoothGatts[index]
@@ -211,11 +265,12 @@ class PenGattClientTest {
     @Implements(BluetoothGatt::class)
     class ReadGattShadow : ShadowBluetoothGatt() {
         var reads: Int = 0
+        var acceptRead = true
 
         @Implementation
         protected fun readCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean {
             reads++
-            return true
+            return acceptRead
         }
 
         @Implementation

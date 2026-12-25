@@ -110,6 +110,7 @@ private fun BatteryHero(
     val heroColor = if (connection.pct in 0..100) lerp(palette.heroBase, energy, dosage) else palette.heroBase
     val heroShape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp, bottomStart = 40.dp, bottomEnd = 14.dp)
     val status = statusText(connection)
+    val ready = connection.connected && connection.pct >= 0 && connection.statusRes == R.string.gatt_ready
 
     DisabledIf(
         enabled = connection.shouldMask,
@@ -137,7 +138,7 @@ private fun BatteryHero(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(CircleShape)
-                            .background(if (connection.connected) palette.positive else MaterialTheme.colorScheme.outline),
+                            .background(if (ready) palette.positive else MaterialTheme.colorScheme.outline),
                     )
                     Text(
                         text = connection.targetName.ifBlank { stringResource(R.string.value_not_selected) },
@@ -145,7 +146,7 @@ private fun BatteryHero(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    if (connection.connected) {
+                    if (ready) {
                         Text(
                             text = stringResource(R.string.gatt_ready),
                             style = MaterialTheme.typography.labelMedium,
