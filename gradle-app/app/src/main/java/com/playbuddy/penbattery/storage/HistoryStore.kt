@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Daily history. On-disk format is a compatibility boundary for rollback and existing installs:
@@ -22,11 +22,12 @@ class HistoryStore(
     fun prefs(address: String?): SharedPreferences =
         appContext.getSharedPreferences(PREFS + penStorageSuffix(address), Context.MODE_PRIVATE)
 
-    fun record(address: String?, pct: Int) {
+    fun record(address: String?, pct: Int) = recordAt(address, pct, clock.millis())
+
+    fun recordAt(address: String?, pct: Int, receivedAt: Long) {
         if (pct !in 0..100) return
-        val now = LocalDate.now(clock)
-        val time = java.time.LocalTime.now(clock)
-        val key = "d:" + now.format(DATE_FORMAT)
+        val time = Instant.ofEpochMilli(receivedAt).atZone(zone)
+        val key = "d:" + time.format(DATE_FORMAT)
         val prefs = prefs(address)
         val previousCount = prefs.getString(key, null)
             ?.split('|')
@@ -39,7 +40,11 @@ class HistoryStore(
     }
 
     fun get(address: String?, date: String): DayRecord? {
-        val parts = prefs(address).getString("d:$date", null)?.split('|') ?: return null
+        return parse(date, prefs(address).getString("d:$date", null))
+    }
+
+    private fun parse(date: String, value: String?): DayRecord? {
+        val parts = value?.split('|') ?: return null
         val pct = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 0..100 } ?: return null
         val time = parts.getOrNull(1).orEmpty()
         val count = parts.getOrNull(2)?.toIntOrNull()?.takeIf { it >= 1 } ?: 1
@@ -65,18 +70,16 @@ class HistoryStore(
             .sorted()
             .toList()
 
-    fun lastFullTs(address: String?): Long = lastFull(address) { true }
+    fun dailyRecords(address: String?): List<DayRecord> =
+        prefs(address).all.mapNotNull { (key, value) ->
+            if (key.startsWith("d:")) parse(key.removePrefix("d:"), value as? String) else null
+        }.sortedBy { it.date }
+
+    fun fullTimes(address: String?): List<Long> =
+        dailyRecords(address).filter { it.pct == 100 }.map { it.timestampMillis(zone) }.filter { it > 0 }
 
     fun lastFullBefore(address: String?, beforeMs: Long): Long =
-        lastFull(address) { it in 1 until beforeMs }
-
-    private fun lastFull(address: String?, accept: (Long) -> Boolean): Long =
-        allDates(address).asSequence()
-            .mapNotNull { date -> get(address, date)?.takeIf { it.pct >= 100 } }
-            .map { it.timestampMillis(zone) }
-            .filter(accept)
-            .maxOrNull()
-            ?: -1L
+        fullTimes(address).lastOrNull { it < beforeMs } ?: -1L
 
     fun csv(address: String?, header: String): String = buildString {
         append('\uFEFF')

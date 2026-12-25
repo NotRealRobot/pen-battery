@@ -17,7 +17,8 @@ import com.playbuddy.penbattery.storage.PenTargetStore
 import com.playbuddy.penbattery.storage.SampleStore
 import java.text.SimpleDateFormat
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
@@ -257,13 +258,14 @@ class PenBatteryViewModel @JvmOverloads constructor(
     }
 
     private fun onSample(address: String, pct: Int, sourceRes: Int) {
+        val receivedAt = System.currentTimeMillis()
         refreshJob?.cancel()
         _ui.update { state ->
             state.copy(
                 connection = state.connection.copy(
                     pct = pct,
                     sourceRes = sourceRes,
-                    lastUpdate = LocalTime.now().format(CLOCK_FORMAT),
+                    lastUpdate = Instant.ofEpochMilli(receivedAt).atZone(ZoneId.systemDefault()).format(CLOCK_FORMAT),
                 ),
                 isRefreshing = false,
                 sampleVersion = state.sampleVersion + 1,
@@ -272,8 +274,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             recordMutex.withLock {
                 withContext(ioDispatcher) {
-                    historyStore.record(address, pct)
-                    sampleStore.record(address, pct)
+                    sampleStore.recordReading(address, pct, receivedAt)
                 }
             }
             refreshDerivedState()
@@ -361,6 +362,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
         val activeAddress = activeHistory
         val legacy = requestedLegacy
         val derived = withContext(ioDispatcher) {
+            sampleStore.prepare(if (legacy) null else activeAddress)
             val snapshot = assembler.snapshot(activeAddress, legacy)
             val stats = readStats(activeAddress)
             snapshot to stats
@@ -406,16 +408,15 @@ class PenBatteryViewModel @JvmOverloads constructor(
     }
 
     fun startCycle(target: HistoryTarget) = changeHistory(target) {
-        sampleStore.startNow(requireNotNull(target.address), HistoryAssembler.WINDOW_DAYS)
+        sampleStore.startNow(requireNotNull(target.address), target.cycle)
     }
 
     fun endCycle(target: HistoryTarget) = changeHistory(target) {
-        sampleStore.endNow(requireNotNull(target.address), HistoryAssembler.WINDOW_DAYS)
+        sampleStore.endNow(requireNotNull(target.address), target.cycle)
     }
 
     fun clearDisplayedHistory(target: HistoryTarget) = changeHistory(target, clear = true) {
         sampleStore.clear(target.address)
-        historyStore.clear(target.address)
     }
 
     private fun changeHistory(target: HistoryTarget, clear: Boolean = false, write: () -> Unit) {

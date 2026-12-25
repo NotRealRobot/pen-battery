@@ -44,10 +44,10 @@ class SampleStoreTest {
         samples.record(first, 100)
         now += 1
         samples.record(first, 65)
-        assertTrue(samples.endNow(first, 30))
+        assertTrue(samples.endNow(first))
         now += 1
-        assertTrue(samples.startNow(first, 30))
-        val start = samples.cycle(first, 30, -1).startTs
+        assertTrue(samples.startNow(first))
+        val start = samples.cycle(first).startTs
         now += 1
         samples.record(first, 10)
 
@@ -65,17 +65,17 @@ class SampleStoreTest {
     @Test
     fun duplicatePercentageIsRetainedAtCycleBoundary() {
         samples.record(first, 10)
-        assertTrue(samples.startNow(first, 30))
+        assertTrue(samples.startNow(first))
         now += 1
         samples.record(first, 10)
         assertEquals(1, samples.sealed(first).size)
 
         now += 1
         samples.record(first, 100)
-        assertTrue(samples.endNow(first, 30))
+        assertTrue(samples.endNow(first))
         now += 1
         samples.record(first, 100)
-        val next = samples.cycle(first, 30, -1)
+        val next = samples.cycle(first)
         assertTrue(next.startTs > samples.sealed(first)[1].endTs)
         assertEquals(-1L, next.endTs)
     }
@@ -94,7 +94,7 @@ class SampleStoreTest {
         assertEquals(100, history.get(first, today)?.pct)
         assertEquals(10, history.get(second, today)?.pct)
         assertTrue(samples.hasLegacyData())
-        assertEquals(-1L, samples.cycle(second, 30, -1).startTs)
+        assertEquals(-1L, samples.cycle(second).startTs)
         assertTrue(samples.sealed(second).isEmpty())
 
         samples.clear(second)

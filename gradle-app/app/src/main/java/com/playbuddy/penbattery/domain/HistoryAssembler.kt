@@ -51,9 +51,8 @@ class HistoryAssembler(
         val showLegacy = hasLegacy && (activeAddress == null || requestedLegacy)
         val address = if (showLegacy) null else activeAddress
 
-        samples.sealCompleted(address)
         val sealed = samples.sealed(address)
-        val cycle = samples.cycle(address, WINDOW_DAYS, history.lastFullTs(address))
+        val cycle = samples.cycle(address)
         val points = chartPoints(address)
         val recentDays = recentDays(address, sealed)
         val groups = sealed.asReversed().map { cycleGroup(address, it) }
