@@ -82,7 +82,7 @@ responsibility:
 | `ui/screens/*`, `ui/components/*` | Battery, History and About; official `CircularWavyProgressIndicator`, Compose Canvas chart and adaptive navigation |
 | `ui/theme/*`, `ui/AppLocaleController` | M3 Expressive colours/type/shapes/motion and Android 13 per-app locale mapping |
 | `bluetooth/PenGattClient` | `0x180F` → `0x2A19`, timeouts, stale-generation isolation, three-failure polling fallback and backoff reconnect |
-| `domain/HistoryAssembler` | 30-day segmented trend, grouped cycles and daily detail assembly |
+| `domain/HistoryAssembler` | 30-day segmented trend, daily summaries and CSV, on-demand detail for expanded cycles |
 | `storage/PenTargetStore` | paired-device resolution and manual selection without a baked-in address |
 | `storage/HistoryStore`, `storage/SampleStore` | 2.9-compatible SharedPreferences daily table and SQLite v3 samples/cycles |
 
