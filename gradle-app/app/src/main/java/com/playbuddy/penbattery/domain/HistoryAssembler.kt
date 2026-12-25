@@ -48,7 +48,7 @@ class HistoryAssembler(
     fun snapshot(activeAddress: String?, requestedLegacy: Boolean): HistorySnapshot {
         val hasLegacy = samples.hasLegacyData()
         val canToggle = activeAddress != null && hasLegacy
-        val showLegacy = requestedLegacy && canToggle
+        val showLegacy = hasLegacy && (activeAddress == null || requestedLegacy)
         val address = if (showLegacy) null else activeAddress
 
         samples.sealCompleted(address)

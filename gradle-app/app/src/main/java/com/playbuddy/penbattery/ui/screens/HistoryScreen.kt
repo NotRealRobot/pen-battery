@@ -61,6 +61,7 @@ import com.playbuddy.penbattery.domain.HistorySnapshot
 import com.playbuddy.penbattery.storage.Cycle
 import com.playbuddy.penbattery.storage.DATE_FORMAT
 import com.playbuddy.penbattery.storage.DayRecord
+import com.playbuddy.penbattery.ui.HistoryTarget
 import com.playbuddy.penbattery.ui.PenBatteryUiState
 import com.playbuddy.penbattery.ui.components.DisabledPanel
 import com.playbuddy.penbattery.ui.components.DisabledIf
@@ -82,16 +83,18 @@ fun HistoryScreen(
     state: PenBatteryUiState,
     onToggleLegacy: () -> Unit,
     onToggleCycle: (Int) -> Unit,
-    onStartCycle: () -> Unit,
-    onEndCycle: () -> Unit,
-    onClearHistory: () -> Unit,
+    onStartCycle: (HistoryTarget) -> Unit,
+    onEndCycle: (HistoryTarget) -> Unit,
+    onClearHistory: (HistoryTarget) -> Unit,
     onExport: (String?) -> Unit,
     onChooseDevice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPenBatteryPalette.current
     val snapshot = state.history
-    var dialog by remember { mutableStateOf<HistoryDialog?>(null) }
+    var pending by remember(state.historyRevision, snapshot?.displayAddress) {
+        mutableStateOf<Pair<HistoryDialog, HistoryTarget>?>(null)
+    }
 
     if (snapshot == null) {
         Box(
@@ -101,6 +104,13 @@ fun HistoryScreen(
             CircularProgressIndicator()
         }
         return
+    }
+    val target = state.historyTarget ?: return
+    val scopeLabel = when {
+        snapshot.showLegacy -> stringResource(R.string.history_legacy)
+        target.address == null -> stringResource(R.string.status_no_target)
+        else -> listOf(state.connection.targetName, target.address.takeLast(8))
+            .filter { it.isNotBlank() }.joinToString(" · ")
     }
     val masked = state.connection.shouldMask && !snapshot.showLegacy
 
@@ -112,7 +122,7 @@ fun HistoryScreen(
         item(key = "header") {
             PageHeader(
                 title = stringResource(R.string.nav_history),
-                subtitle = if (snapshot.showLegacy) stringResource(R.string.history_legacy) else null,
+                subtitle = scopeLabel,
             )
         }
         if (snapshot.canToggleLegacy) {
@@ -133,7 +143,7 @@ fun HistoryScreen(
             OverviewSection(
                 snapshot = snapshot,
                 shouldMask = masked,
-                onDialog = { dialog = it },
+                onDialog = { pending = it to target },
                 onChooseDevice = onChooseDevice,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
@@ -185,41 +195,48 @@ fun HistoryScreen(
             ) {
                 FilledTonalButton(
                     onClick = { onExport(snapshot.displayAddress) },
-                    enabled = !masked,
+                    enabled = !masked && (target.address != null || snapshot.showLegacy),
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.btn_export)) }
                 OutlinedButton(
-                    onClick = { dialog = HistoryDialog.ClearHistory },
-                    enabled = !masked,
+                    onClick = { pending = HistoryDialog.ClearHistory to target },
+                    enabled = !masked && (target.address != null || snapshot.showLegacy),
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.btn_clear)) }
             }
         }
     }
 
+    val (dialog, original) = pending ?: return
+    if (dialog != HistoryDialog.ClearHistory && original.cycle != target.cycle) {
+        LaunchedEffect(original) { pending = null }
+        return
+    }
     when (dialog) {
         HistoryDialog.StartCycle -> ConfirmDialog(
             title = R.string.dlg_start_title,
             body = R.string.dlg_start_body,
             confirm = R.string.dlg_start_ok,
-            onConfirm = onStartCycle,
-            onDismiss = { dialog = null },
+            scopeLabel = scopeLabel,
+            onConfirm = { onStartCycle(original) },
+            onDismiss = { pending = null },
         )
         HistoryDialog.EndCycle -> ConfirmDialog(
             title = R.string.dlg_end_title,
             body = R.string.dlg_end_body,
             confirm = R.string.dlg_end_ok,
-            onConfirm = onEndCycle,
-            onDismiss = { dialog = null },
+            scopeLabel = scopeLabel,
+            onConfirm = { onEndCycle(original) },
+            onDismiss = { pending = null },
         )
         HistoryDialog.ClearHistory -> ConfirmDialog(
             title = R.string.dlg_clear_title,
             body = R.string.dlg_clear_body,
             confirm = R.string.dlg_clear_ok,
-            onConfirm = onClearHistory,
-            onDismiss = { dialog = null },
+            scopeLabel = scopeLabel,
+            onConfirm = { onClearHistory(original) },
+            onDismiss = { pending = null },
         )
-        null -> Unit
     }
 }
 
@@ -558,13 +575,14 @@ private fun ConfirmDialog(
     title: Int,
     body: Int,
     confirm: Int,
+    scopeLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
-        text = { Text(stringResource(body)) },
+        text = { Text(scopeLabel + "\n" + stringResource(body)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_cancel)) } },
         confirmButton = {
             Button(onClick = {

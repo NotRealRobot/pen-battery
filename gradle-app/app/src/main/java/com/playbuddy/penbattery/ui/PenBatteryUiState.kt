@@ -2,6 +2,7 @@ package com.playbuddy.penbattery.ui
 
 import androidx.annotation.StringRes
 import com.playbuddy.penbattery.domain.HistorySnapshot
+import com.playbuddy.penbattery.storage.Cycle
 import com.playbuddy.penbattery.storage.DeviceChoice
 
 enum class AppTab(val labelRes: Int) {
@@ -38,16 +39,23 @@ data class AboutStats(
     val hasData: Boolean get() = recordedDays > 0 || sampleCount > 0
 }
 
+/** A → B → A 也不能复用第一次的确认。 */
+data class HistoryTarget(val address: String?, val revision: Long, val cycle: Cycle)
+
 data class PenBatteryUiState(
     val tab: AppTab = AppTab.Battery,
     val connection: ConnectionUiState = ConnectionUiState(),
+    val historyRevision: Long = 0,
     val history: HistorySnapshot? = null,
     val openCycles: Set<Int> = emptySet(),
     val stats: AboutStats = AboutStats(),
     val deviceChoices: List<DeviceChoice>? = null,
     val isRefreshing: Boolean = false,
     val sampleVersion: Long = 0L,
-)
+) {
+    val historyTarget: HistoryTarget?
+        get() = history?.let { HistoryTarget(it.displayAddress, historyRevision, it.cycle) }
+}
 
 sealed interface PenBatteryEvent {
     data class ShowMessage(@StringRes val messageRes: Int, val args: List<String> = emptyList()) : PenBatteryEvent
