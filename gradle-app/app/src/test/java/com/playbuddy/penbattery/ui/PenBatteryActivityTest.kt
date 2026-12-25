@@ -2,13 +2,13 @@ package com.playbuddy.penbattery.ui
 
 import android.Manifest
 import android.app.Application
-import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.os.Looper
+import androidx.lifecycle.ViewModelProvider
 import com.playbuddy.penbattery.TestFixtures
 import com.playbuddy.penbattery.bluetooth.PenGattClient
 import com.playbuddy.penbattery.bluetooth.PenGattClientTest
@@ -16,6 +16,7 @@ import com.playbuddy.penbattery.storage.HistoryStore
 import com.playbuddy.penbattery.storage.SampleStore
 import java.time.Duration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +30,15 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBluetoothDevice
 import org.robolectric.shadows.ShadowBluetoothGatt
+
+// Robolectric creates a new Application per test, while AndroidX's default factory
+// can retain the previous one. Populate this Activity's store before its first onResume.
+internal fun PenBatteryActivity.testViewModel(): PenBatteryViewModel {
+    val factory = ViewModelProvider.AndroidViewModelFactory(application)
+    val model = ViewModelProvider(this, factory)[PenBatteryViewModel::class.java]
+    assertSame(RuntimeEnvironment.getApplication(), model.getApplication<Application>())
+    return model
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class, shadows = [PenGattClientTest.ReadGattShadow::class])
@@ -73,11 +83,11 @@ class PenBatteryActivityTest {
         val today = history.lastDays(1).first()
         history.record(address, 55)
 
-        val controller = Robolectric.buildActivity(PenBatteryActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(PenBatteryActivity::class.java).create()
         try {
+            val viewModel = controller.get().testViewModel()
+            controller.start().resume().visible().windowFocusChanged(true)
             main.idle()
-            val activity = controller.get()
-            val viewModel = androidx.lifecycle.ViewModelProvider(activity)[PenBatteryViewModel::class.java]
             val gatt = paired.bluetoothGatts[0]
             val shadow: ShadowBluetoothGatt = Shadow.extract(gatt)
             waitUntil(main) {
