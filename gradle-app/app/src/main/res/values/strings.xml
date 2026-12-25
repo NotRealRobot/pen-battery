@@ -119,8 +119,8 @@
     <string name="dur_m">%1$d min</string>
     <string name="current_suffix"> (current)</string>
     <string name="diag_header">=== Pen Battery diagnostics ===</string>
-    <string name="history_samples">%1$d samples</string>
-    <string name="export_ok">Exported %1$s days to %2$s</string>
+    <string name="history_samples">Samples × %1$d</string>
+    <string name="export_ok">Exported daily records (%1$s) to %2$s</string>
     <string name="export_fail_write">Couldn\'t write to the chosen location</string>
     <string name="export_fail_err">Export failed: %1$s</string>
     <string name="csv_header">Date,Battery %,Last reading,Reads</string>
