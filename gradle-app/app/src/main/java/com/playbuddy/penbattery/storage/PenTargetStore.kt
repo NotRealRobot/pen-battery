@@ -22,10 +22,17 @@ class PenTargetStore(context: Context) {
 
     fun isSupported(): Boolean = isSupportedName(name())
 
-    fun historyAddress(): String? = if (isSupported()) address() else null
+    fun historyAddress(): String? =
+        if (isSupported()) address() else prefs.getString(KEY_HISTORY, null)
 
     fun clear() {
-        prefs.edit { clear() }
+        val previous = historyAddress()
+        prefs.edit {
+            remove(KEY_MAC)
+            remove(KEY_NAME)
+            remove(KEY_MANUAL)
+            putString(KEY_HISTORY, previous)
+        }
     }
 
     fun bluetoothEnabled(): Boolean = adapter()?.isEnabled == true
@@ -47,8 +54,12 @@ class PenTargetStore(context: Context) {
         val saved = address()
         if (saved != null) {
             val savedDevice = devices.firstOrNull { safeAddress(it) == saved }
-            if (savedDevice != null && (isSupported() || prefs.getBoolean(KEY_MANUAL, false))) {
-                return saved
+            if (savedDevice != null) {
+                val manual = prefs.getBoolean(KEY_MANUAL, false)
+                // 部分系统先返回缓存的通用名称，随后才补齐型号。暂时的空值不能覆盖已知名称。
+                val currentName = safeName(savedDevice)
+                if (currentName.isNotBlank() && currentName != name()) save(saved, currentName, manual)
+                if (isSupported() || manual) return saved
             }
         }
 
@@ -100,7 +111,9 @@ class PenTargetStore(context: Context) {
     fun addressOf(device: BluetoothDevice): String = safeAddress(device)
 
     private fun save(address: String, name: String, manual: Boolean) {
+        val history = if (isSupportedName(name)) address else historyAddress()
         prefs.edit {
+            putString(KEY_HISTORY, history)
             putString(KEY_MAC, address)
             putString(KEY_NAME, name)
             putBoolean(KEY_MANUAL, manual)
@@ -138,6 +151,7 @@ class PenTargetStore(context: Context) {
         const val KEY_MAC = "mac"
         const val KEY_NAME = "name"
         const val KEY_MANUAL = "manual"
+        private const val KEY_HISTORY = "history_mac"
 
         private const val SUPPORTED_MODEL = "PN7522"
         private val NAME_KEYS = listOf("pn7522", "pen", "stylus", "wacom", "dell")

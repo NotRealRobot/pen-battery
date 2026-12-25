@@ -258,6 +258,18 @@ class SampleStore(
         }
     }
 
+    /** 兼容没有设备索引的旧安装，也允许查看已经解除配对的笔。 */
+    fun savedAddresses(): List<String> {
+        val databases = appContext.databaseList().asSequence()
+            .filter { it.startsWith("pen_battery_samples_") && it.endsWith(".db") }
+            .map { it.removePrefix("pen_battery_samples_").removeSuffix(".db") }
+        val prefs = appContext.dataDir.resolve("shared_prefs").list().orEmpty().asSequence()
+            .filter { it.startsWith(HistoryStore.PREFS + "_") && it.endsWith(".xml") }
+            .map { it.removePrefix(HistoryStore.PREFS + "_").removeSuffix(".xml") }
+        return (databases + prefs).filter { it.matches(ADDRESS_SUFFIX) }
+            .map { it.replace('_', ':') }.distinct().sorted().toList()
+    }
+
     fun hasLegacyData(): Boolean {
         if (history.countDays(null) > 0) return true
         if (!appContext.getDatabasePath(dbName(null)).exists()) return false
@@ -337,6 +349,7 @@ class SampleStore(
         const val DEDUP_MS = 10 * 60_000L
         const val MAX_POINTS = 20_000
         private val writer = Any()
+        private val ADDRESS_SUFFIX = Regex("[0-9A-F]{2}(_[0-9A-F]{2}){5}")
 
         fun dbName(address: String?): String =
             "pen_battery_samples${penStorageSuffix(address)}.db"

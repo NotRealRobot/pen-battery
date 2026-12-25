@@ -85,6 +85,38 @@ class HistoryDialogTest {
         error("Timeout waiting for $label")
     }
 
+    @Test fun longPairedDeviceListScrollsToTheLastChoice() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        val adapter = app.getSystemService(BluetoothManager::class.java).adapter
+        shadowOf(adapter).setEnabled(true)
+        val devices = (1..40).map { n ->
+            adapter.getRemoteDevice(TestFixtures.address(n)).also {
+                Shadow.extract<ShadowBluetoothDevice>(it).setName("Device $n")
+            }
+        }.toSet()
+        shadowOf(adapter).setBondedDevices(devices)
+        val controller = Robolectric.buildActivity(PenBatteryActivity::class.java).setup()
+        try {
+            val vm = ViewModelProvider(controller.get())[PenBatteryViewModel::class.java]
+            vm.openDevicePicker()
+            main.idleFor(Duration.ofMillis(300))
+            val root = checkNotNull(ShadowDialog.getLatestDialog()?.window).decorView
+            val list = nodes(root).first { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
+            val axis = list.config[SemanticsProperties.VerticalScrollAxisRange]
+            assertTrue(axis.maxValue() > 0f)
+            assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, axis.maxValue()))
+            main.idleFor(Duration.ofSeconds(1))
+            assertTrue(axis.value() > 0f)
+            val last = vm.ui.value.deviceChoices!!.last()
+            click(root, last.label)
+            assertEquals(last.address, vm.ui.value.connection.targetAddress)
+        } finally {
+            controller.pause().stop().destroy()
+            main.idle()
+        }
+    }
+
     @Test fun openDialogCannotDeleteNewlySelectedPensHistory() {
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
@@ -141,9 +173,11 @@ class HistoryDialogTest {
             val link = paired.bluetoothGatts.last()
             val g = Shadow.extract<PenGattClientTest.ReadGattShadow>(link)
             g.gattCallback.onCharacteristicRead(link, ch, byteArrayOf(79), BluetoothGatt.GATT_SUCCESS)
-            until("new history") { vm.ui.value.history?.displayAddress == b && vm.ui.value.connection.pct == 79 }
+            until("new history and persisted reading") {
+                vm.ui.value.history?.displayAddress == b && vm.ui.value.connection.pct == 79 &&
+                    daily.get(b, daily.lastDays(1).first())?.pct == 79 && samples.count(b) == 2
+            }
             main.idleFor(Duration.ofMillis(200))
-            check(samples.count(b) == 2 && daily.countDays(b) == 1)
             assertFalse("The confirmation still targets the old scope", dialog.isShowing)
             assertEquals("Confirming an action opened on A deleted B", 2, samples.count(b))
             assertEquals(1, daily.countDays(b))

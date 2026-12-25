@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -210,6 +212,7 @@ fun PenBatteryApp(viewModel: PenBatteryViewModel) {
                                 AppTab.History -> HistoryScreen(
                                     state = ui,
                                     onToggleLegacy = viewModel::toggleLegacyHistory,
+                                    onBrowseHistory = viewModel::browseHistory,
                                     onToggleCycle = viewModel::toggleCycle,
                                     onStartCycle = viewModel::startCycle,
                                     onEndCycle = viewModel::endCycle,
@@ -219,7 +222,6 @@ fun PenBatteryApp(viewModel: PenBatteryViewModel) {
                                         exportPending = true
                                         exportLauncher.launch("pen-battery-history-${LocalDate.now()}.csv")
                                     },
-                                    onChooseDevice = viewModel::openDevicePicker,
                                 )
                                 AppTab.About -> AboutScreen(
                                     state = ui,
@@ -248,7 +250,7 @@ fun PenBatteryApp(viewModel: PenBatteryViewModel) {
                 onDismissRequest = viewModel::dismissDevicePicker,
                 title = { Text(stringResource(R.string.dlg_pick_title)) },
                 text = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         choices.forEach { device ->
                             TextButton(
                                 onClick = { viewModel.pickDevice(device.address) },
@@ -371,7 +373,7 @@ private fun LanguageDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dlg_lang_title)) },
         text = {
-            Column(modifier = Modifier.selectableGroup()) {
+            Column(modifier = Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
                 choices.forEach { choice ->
                     val label = if (choice.followsSystem) {
                         stringResource(choice.labelRes, stringResource(baseLanguageLabel(choice.tag)))

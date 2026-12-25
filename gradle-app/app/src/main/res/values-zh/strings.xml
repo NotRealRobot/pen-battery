@@ -21,6 +21,7 @@
     <string name="recorded_days">记录天数</string>
     <string name="no_record">无记录</string>
 
+    <string name="history_saved_pens">查看其他笔的记录</string>
     <string name="history_show_legacy">查看旧版历史</string>
     <string name="history_show_pen">查看所选触控笔历史</string>
     <string name="history_legacy">旧版历史 · 未分配设备</string>

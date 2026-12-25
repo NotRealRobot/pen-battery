@@ -62,6 +62,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
     private var refreshJob: Job? = null
     private var requestedLegacy = false
     private var activeHistory: String? = null
+    private var browsingPen: String? = null
     private var queryRevision = 0L
 
     init {
@@ -109,6 +110,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
             before.targetAddress != current.targetAddress || before.supported != current.supported
         ) {
             activeHistory = address
+            browsingPen = null
             requestedLegacy = false
             reloadScope()
         }
@@ -341,6 +343,13 @@ class PenBatteryViewModel @JvmOverloads constructor(
         }
     }
 
+    fun browseHistory(address: String) {
+        if (address !in _ui.value.savedPens) return
+        browsingPen = address
+        requestedLegacy = false
+        reloadScope()
+    }
+
     fun toggleLegacyHistory() {
         val snapshot = _ui.value.history ?: return
         if (!snapshot.canToggleLegacy) return
@@ -360,12 +369,13 @@ class PenBatteryViewModel @JvmOverloads constructor(
         // IO 可能乱序返回。只在主线程捕获范围、决定是否发布结果。
         val revision = ++queryRevision
         val activeAddress = activeHistory
+        val selected = browsingPen ?: activeAddress
         val legacy = requestedLegacy
         val derived = withContext(ioDispatcher) {
-            sampleStore.prepare(if (legacy) null else activeAddress)
-            val snapshot = assembler.snapshot(activeAddress, legacy)
+            sampleStore.prepare(if (legacy) null else selected)
+            val snapshot = assembler.snapshot(selected, legacy)
             val stats = readStats(activeAddress)
-            snapshot to stats
+            Triple(snapshot, stats, (sampleStore.savedAddresses() + listOfNotNull(activeAddress)).distinct())
         }
         if (revision != queryRevision) return
         val snapshot = derived.first
@@ -373,6 +383,7 @@ class PenBatteryViewModel @JvmOverloads constructor(
         _ui.update { state ->
             state.copy(
                 history = snapshot,
+                savedPens = derived.third,
                 stats = AboutStats(
                     firstRecord = derived.second.firstRecord,
                     recordedDays = derived.second.recordedDays,
@@ -426,9 +437,10 @@ class PenBatteryViewModel @JvmOverloads constructor(
                 val current = state.historyTarget ?: return@launch
                 if (target.revision != current.revision || target.address != current.address) return@launch
                 if (target.address == null && state.history?.showLegacy != true) return@launch
-                if (!clear && (target.address == null || target.cycle != current.cycle ||
-                        state.connection.shouldMask)
-                ) return@launch
+                if (!clear) {
+                    if (target.address == null || target.cycle != current.cycle) return@launch
+                    if (!state.connection.supported || state.connection.targetAddress != target.address) return@launch
+                }
                 withContext(ioDispatcher) { write() }
             }
             refreshDerivedState()
@@ -456,6 +468,10 @@ class PenBatteryViewModel @JvmOverloads constructor(
     }
 
     fun openDevicePicker() {
+        if (!hasBluetoothPermission()) {
+            emit(PenBatteryEvent.ShowMessage(R.string.msg_need_perm))
+            return
+        }
         if (!targetStore.bluetoothEnabled()) {
             emit(PenBatteryEvent.RequestEnableBluetooth)
             return
