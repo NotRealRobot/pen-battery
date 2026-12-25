@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.lifecycle.ViewModelProvider
 import com.playbuddy.penbattery.R
 import com.playbuddy.penbattery.TestFixtures
 import com.playbuddy.penbattery.bluetooth.PenGattClient
@@ -96,9 +95,10 @@ class HistoryDialogTest {
             }
         }.toSet()
         shadowOf(adapter).setBondedDevices(devices)
-        val controller = Robolectric.buildActivity(PenBatteryActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(PenBatteryActivity::class.java).create()
         try {
-            val vm = ViewModelProvider(controller.get())[PenBatteryViewModel::class.java]
+            val vm = controller.get().testViewModel()
+            controller.start().resume().visible().windowFocusChanged(true)
             vm.openDevicePicker()
             main.idleFor(Duration.ofMillis(300))
             val root = checkNotNull(ShadowDialog.getLatestDialog()?.window).decorView
@@ -148,7 +148,7 @@ class HistoryDialogTest {
         val controller = Robolectric.buildActivity(PenBatteryActivity::class.java).create()
         try {
             val activity = controller.get()
-            val vm = ViewModelProvider(activity)[PenBatteryViewModel::class.java]
+            val vm = activity.testViewModel()
             vm.setTab(AppTab.History)
             until("original history") { vm.ui.value.history?.displayAddress == a }
             // Select the page before first layout to avoid driving a navigation animation.
@@ -179,6 +179,8 @@ class HistoryDialogTest {
             }
             main.idleFor(Duration.ofMillis(200))
             assertFalse("The confirmation still targets the old scope", dialog.isShowing)
+            assertEquals(2, samples.count(a))
+            assertEquals(1, daily.countDays(a))
             assertEquals("Confirming an action opened on A deleted B", 2, samples.count(b))
             assertEquals(1, daily.countDays(b))
         } finally {
