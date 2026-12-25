@@ -23,6 +23,7 @@ data class HistoryDayView(
 
 data class HistoryGroupView(
     val cycle: SealedCycle,
+    val number: Int,
     val days: List<HistoryDayView>,
 )
 
@@ -39,109 +40,145 @@ data class HistorySnapshot(
     val windowDays: Int,
 )
 
-/** Pure-ish coordinator for the 30-day history view; all I/O stays in the injected stores. */
+data class HistoryExport(val csv: String, val rows: Int)
+
+/** 只读取已准备好的历史。图表、导出和分组共用同一套日记录选择规则。 */
 class HistoryAssembler(
     private val history: HistoryStore,
     private val samples: SampleStore,
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val fixedZone: ZoneId? = null,
 ) {
-    fun snapshot(activeAddress: String?, requestedLegacy: Boolean): HistorySnapshot {
+    private val zone: ZoneId get() = fixedZone ?: history.zone
+
+    fun snapshot(
+        activeAddress: String?,
+        requestedLegacy: Boolean,
+        expanded: Set<Int> = emptySet(),
+    ): HistorySnapshot {
         val hasLegacy = samples.hasLegacyData()
-        val canToggle = activeAddress != null && hasLegacy
         val showLegacy = hasLegacy && (activeAddress == null || requestedLegacy)
         val address = if (showLegacy) null else activeAddress
-
-        val sealed = samples.sealed(address)
-        val cycle = samples.cycle(address)
-        val points = chartPoints(address)
-        val recentDays = recentDays(address, sealed)
-        val groups = sealed.asReversed().map { cycleGroup(address, it) }
-
+        val sealed = samples.sealed(address).sortedBy { it.startTs }
+        val days = loadDays(address)
+        val window = history.lastDays(WINDOW_DAYS)
+        val today = window.first()
+        val points = window.asReversed().mapNotNull { date ->
+            val record = days[date]?.summary ?: return@mapNotNull null
+            val ts = record.timestampMillis(zone)
+            if (ts > 0) SamplePoint(ts, record.pct) else null
+        }
+        val groups = sealed.mapIndexed { index, cycle ->
+            val rows = if (cycle.index in expanded) cycleDays(cycle, days, today) else emptyList()
+            HistoryGroupView(cycle, index + 1, rows)
+        }.asReversed()
         return HistorySnapshot(
             displayAddress = address,
             activeAddress = activeAddress,
             showLegacy = showLegacy,
-            canToggleLegacy = canToggle,
+            canToggleLegacy = activeAddress != null && hasLegacy,
             points = points,
             sealed = sealed,
-            cycle = cycle,
-            recentDays = recentDays,
+            cycle = samples.cycle(address),
+            recentDays = ungroupedDays(days, sealed, window),
             groups = groups,
             windowDays = WINDOW_DAYS,
         )
     }
 
-    private fun recentDays(address: String?, sealed: List<SealedCycle>): List<HistoryDayView> {
-        val boundary = sealed.maxOfOrNull { it.endTs } ?: -1L
-        val firstNewDay = if (boundary > 0) dayOf(boundary, zone).format(DATE_FORMAT) else null
-        val today = history.lastDays(1).first()
-        return history.lastDays(WINDOW_DAYS).mapNotNull { date ->
-            if (firstNewDay != null && date < firstNewDay) return@mapNotNull null
-            var record = history.get(address, date)
-            if (
-                firstNewDay != null &&
-                date == firstNewDay &&
-                record != null &&
-                record.timestampMillis(zone) <= boundary
-            ) {
-                record = null
+    fun export(address: String?, header: String): HistoryExport {
+        val records = loadDays(address).values.map { it.summary }
+        val csv = buildString {
+            append('\uFEFF').append(header).append("\r\n")
+            for (day in records) {
+                append(day.date).append(',').append(day.pct).append(',').append(day.time).append(',')
+                // 去重后无法推出实际读取次数，保持四列，未知值留空。
+                if (day.countExact) append(day.count)
+                append("\r\n")
             }
-            HistoryDayView(date, record, date == today)
+        }
+        return HistoryExport(csv, records.size)
+    }
+
+    private data class Day(val summary: DayRecord, val points: List<SamplePoint>)
+
+    private fun sampled(date: String, points: List<SamplePoint>): DayRecord? {
+        val last = points.lastOrNull() ?: return null
+        val time = Instant.ofEpochMilli(last.ts).atZone(zone).format(TIME_FORMAT)
+        return DayRecord(date, last.pct, time, points.size, countExact = false)
+    }
+
+    private fun loadDays(address: String?): Map<String, Day> {
+        val daily = history.dailyRecords(address).associateBy { it.date }
+        // 一次有上限的查询，代替每个周期每天两次开库。日表可覆盖已裁剪的旧日期。
+        val localZone = zone
+        val points = samples.points(address).groupBy { dayOf(it.ts, localZone).format(DATE_FORMAT) }
+        val days = sortedMapOf<String, Day>()
+        for (date in daily.keys + points.keys) {
+            val retained = points[date].orEmpty()
+            val row = daily[date]
+            val latest = retained.lastOrNull()
+            val summary = when {
+                row == null -> sampled(date, retained)
+                latest == null || row.timestampMillis(zone) + 999 >= latest.ts -> row
+                else -> sampled(date, retained)
+            }
+            if (summary != null) days[date] = Day(summary, retained)
+        }
+        return days
+    }
+
+    private fun portion(date: String, day: Day, includes: (Long) -> Boolean): DayRecord? {
+        val matching = day.points.filter { includes(it.ts) }
+        val ts = day.summary.timestampMillis(zone)
+        // 日表只精确到秒，用同一秒的原始采样判断它位于边界的哪一侧。
+        val event = day.points.lastOrNull()?.ts?.takeIf { it in ts..(ts + 999) } ?: ts
+        return when {
+            !includes(event) -> sampled(date, matching)
+            matching.size == day.points.size -> day.summary
+            else -> day.summary.copy(count = matching.size.coerceAtLeast(1), countExact = false)
         }
     }
 
-    private fun cycleGroup(address: String?, cycle: SealedCycle): HistoryGroupView {
-        val days = mutableListOf<HistoryDayView>()
+    private fun ungroupedDays(
+        days: Map<String, Day>,
+        sealed: List<SealedCycle>,
+        window: List<String>,
+    ): List<HistoryDayView> {
+        // 老库可能已有相交区间，使用按起点排序的最大终点，不能简单地截掉最后一轮以前的日期。
+        var end = -1L
+        val ranges = TreeMap<Long, Long>()
+        for (cycle in sealed) {
+            end = maxOf(end, cycle.endTs)
+            ranges[cycle.startTs] = end
+        }
+        fun covered(ts: Long): Boolean = (ranges.floorEntry(ts)?.value ?: -1L) >= ts
+        val today = window.first()
+        val boundary = if (end > 0) dayOf(end, zone).format(DATE_FORMAT) else null
+        val rows = sortedMapOf<String, HistoryDayView>(reverseOrder())
+        for (date in window) {
+            if (boundary == null || date >= boundary) rows[date] = HistoryDayView(date, null, date == today)
+        }
+        for ((date, day) in days) {
+            if (date > today) continue
+            val record = portion(date, day) { !covered(it) }
+            if (record != null) rows[date] = HistoryDayView(date, record, date == today)
+        }
+        return rows.values.toList()
+    }
+
+    private fun cycleDays(cycle: SealedCycle, days: Map<String, Day>, today: String): List<HistoryDayView> {
         val first = dayOf(cycle.startTs, zone)
         var cursor = dayOf(cycle.endTs, zone)
-        val today = history.lastDays(1).first()
-        while (!cursor.isBefore(first)) {
-            val date = cursor.format(DATE_FORMAT)
-            val from = maxOf(startOfDay(cursor), cycle.startTs)
-            val to = minOf(startOfDay(cursor.plusDays(1)) - 1, cycle.endTs)
-            val point = samples.lastBetween(address, from, to)
-            var count = samples.countBetween(address, from, to)
-            var record: DayRecord? = point?.let {
-                DayRecord(date, it.pct, formatTime(it.ts), count)
+        val interval = cycle.startTs..cycle.endTs
+        return buildList {
+            while (!cursor.isBefore(first)) {
+                val date = cursor.format(DATE_FORMAT)
+                val record = days[date]?.let { day -> portion(date, day) { it in interval } }
+                add(HistoryDayView(date, record, date == today))
+                cursor = cursor.minusDays(1)
             }
-            if (point == null) {
-                val daily = history.get(address, date)
-                val timestamp = daily?.timestampMillis(zone) ?: -1L
-                if (daily != null && timestamp in from..to) {
-                    record = daily
-                    count = daily.count
-                }
-            }
-            days += HistoryDayView(date, record, date == today)
-            cursor = cursor.minusDays(1)
         }
-        return HistoryGroupView(cycle, days)
     }
-
-    /**
-     * One point per observed day. Daily history wins because it survives sample truncation.
-     * Missing calendar days remain missing; the chart must not interpolate them.
-     */
-    private fun chartPoints(address: String?): List<SamplePoint> {
-        val byDay = TreeMap<String, SamplePoint>()
-        samples.recent(address, WINDOW_DAYS).forEach { point ->
-            val day = dayOf(point.ts, zone).format(DATE_FORMAT)
-            val previous = byDay[day]
-            if (previous == null || point.ts > previous.ts) byDay[day] = point
-        }
-        history.lastDays(WINDOW_DAYS).forEach { date ->
-            val daily = history.get(address, date) ?: return@forEach
-            val ts = daily.timestampMillis(zone)
-            if (ts > 0) byDay[date] = SamplePoint(ts, daily.pct)
-        }
-        return byDay.values.toList()
-    }
-
-    private fun startOfDay(date: LocalDate): Long =
-        date.atStartOfDay(zone).toInstant().toEpochMilli()
-
-    private fun formatTime(epochMillis: Long): String =
-        Instant.ofEpochMilli(epochMillis).atZone(zone).format(TIME_FORMAT)
 
     companion object {
         const val WINDOW_DAYS = 30

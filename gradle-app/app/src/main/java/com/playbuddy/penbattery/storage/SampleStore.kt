@@ -13,8 +13,10 @@ class SampleStore(
     context: Context,
     private val history: HistoryStore,
     private val nowMillis: () -> Long = System::currentTimeMillis,
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val fixedZone: ZoneId? = null,
 ) {
+    private val zone: ZoneId get() = fixedZone ?: history.zone
+
     private val appContext = context.applicationContext
     private val prepared = mutableSetOf<String?>()
 
@@ -34,20 +36,27 @@ class SampleStore(
         }
     }
 
-    fun recordReading(address: String, pct: Int, receivedAt: Long) = synchronized(writer) {
-        if (pct !in 0..100) return@synchronized
-        prepare(address)
-        write(address) { db -> recordLocked(address, db, pct, receivedAt) }
-        history.recordAt(address, pct, receivedAt)
-    }
+    fun recordReading(address: String, pct: Int, receivedAt: Long, receivedZone: ZoneId = zone): Int =
+        synchronized(writer) {
+            if (pct !in 0..100) return@synchronized 0
+            prepare(address)
+            write(address) { db -> recordLocked(address, db, pct, receivedAt, receivedZone) }
+            history.recordAt(address, pct, receivedAt, receivedZone)
+        }
 
     fun record(address: String?, pct: Int) {
         if (pct !in 0..100) return
         write(address) { db -> recordLocked(address, db, pct, nowMillis()) }
     }
 
-    private fun recordLocked(address: String?, db: SQLiteDatabase, pct: Int, event: Long) {
-        val until = upperBound(event)
+    private fun recordLocked(
+        address: String?,
+        db: SQLiteDatabase,
+        pct: Int,
+        event: Long,
+        receivedZone: ZoneId = zone,
+    ) {
+        val until = upperBound(event, receivedZone)
         val last = lastPoint(db, until)
         val previous = last?.ts ?: -1L
         val open = openStart(db, until)
@@ -57,7 +66,7 @@ class SampleStore(
         val boundary = ((pct <= LOW_PCT || pct == FULL_PCT) && open > previous) ||
             (pct == FULL_PCT && lastEnd > previous)
         if (last?.pct == pct && !boundary && ts - previous < DEDUP_MS &&
-            dayOf(previous, zone) == dayOf(ts, zone)
+            dayOf(previous, receivedZone) == dayOf(ts, receivedZone)
         ) {
             if (pct != FULL_PCT) return
             // 满电去重保留最后一次。上轮终点若也为 100%，不能移动那一条。
@@ -79,18 +88,15 @@ class SampleStore(
         }
 
         // 满电后若迟迟不到低电量，仍需保留起点。总量上限包括这一条。
-        val anchor = fullSince(db, lastEnd, ts)
-        db.execSQL(
-            "DELETE FROM samples WHERE ts IN " +
-                "(SELECT ts FROM samples WHERE ts != ? ORDER BY ts DESC LIMIT -1 OFFSET ?)",
-            arrayOf<Any>(anchor, if (anchor > 0) MAX_POINTS - 1 else MAX_POINTS),
-        )
-    }
-
-    fun recent(address: String?, days: Int): List<SamplePoint> {
-        val now = nowMillis()
-        val from = dayOf(now, zone).minusDays(days - 1L).atStartOfDay(zone).toInstant().toEpochMilli()
-        return points(address, from, upperBound(now))
+        val excess = count(db) - MAX_POINTS
+        if (excess > 0) {
+            val anchor = fullSince(db, lastEnd, ts)
+            db.execSQL(
+                "DELETE FROM samples WHERE ts IN " +
+                    "(SELECT ts FROM samples WHERE ts != ? ORDER BY ts LIMIT ?)",
+                arrayOf<Any>(anchor, excess),
+            )
+        }
     }
 
     fun points(address: String?, from: Long = 0, to: Long = upperBound(nowMillis())): List<SamplePoint> =
@@ -226,37 +232,13 @@ class SampleStore(
         return result
     }
 
-    fun lastBetween(address: String?, from: Long, to: Long): SamplePoint? {
-        database(address).use { helper ->
-            helper.readableDatabase.rawQuery(
-                "SELECT ts, pct FROM samples WHERE ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT 1",
-                arrayOf(from.toString(), to.toString()),
-            ).use { cursor ->
-                if (cursor.moveToFirst()) return SamplePoint(cursor.getLong(0), cursor.getInt(1))
-            }
-        }
-        return null
-    }
+    fun count(address: String?): Int = database(address).use { count(it.readableDatabase) }
 
-    fun countBetween(address: String?, from: Long, to: Long): Int {
-        database(address).use { helper ->
-            helper.readableDatabase.rawQuery(
-                "SELECT COUNT(*) FROM samples WHERE ts >= ? AND ts <= ?",
-                arrayOf(from.toString(), to.toString()),
-            ).use { cursor ->
-                if (cursor.moveToFirst()) return cursor.getInt(0)
-            }
+    private fun count(db: SQLiteDatabase): Int =
+        db.rawQuery("SELECT COUNT(*) FROM samples", null).use {
+            it.moveToFirst()
+            it.getInt(0)
         }
-        return 0
-    }
-
-    fun count(address: String?): Int {
-        database(address).use { helper ->
-            helper.readableDatabase.rawQuery("SELECT COUNT(*) FROM samples", null).use { cursor ->
-                return if (cursor.moveToFirst()) cursor.getInt(0) else 0
-            }
-        }
-    }
 
     /** 兼容没有设备索引的旧安装，也允许查看已经解除配对的笔。 */
     fun savedAddresses(): List<String> {
@@ -292,8 +274,8 @@ class SampleStore(
         }
     }
 
-    private fun upperBound(now: Long): Long {
-        val tomorrow = dayOf(now, zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    private fun upperBound(now: Long, localZone: ZoneId = zone): Long {
+        val tomorrow = dayOf(now, localZone).plusDays(1).atStartOfDay(localZone).toInstant().toEpochMilli()
         return minOf(tomorrow - 1, now + 999)
     }
 

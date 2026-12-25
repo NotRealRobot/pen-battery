@@ -77,6 +77,9 @@ class HistoryScopeTest {
         val vm = PenBatteryViewModel(app, io)
         io.onMain()
         main.idle()
+        assertNull(vm.ui.value.history)
+        vm.setTab(AppTab.History)
+        io.onMain()
         assertEquals(a, vm.ui.value.history?.displayAddress)
         vm.setTab(AppTab.History)
         // A's result is ready on a worker but its main-thread continuation has not run.
@@ -130,6 +133,7 @@ class HistoryScopeTest {
 
     @Test fun returningToTheSamePenStillInvalidatesTheOldConfirmation() {
         val vm = PenBatteryViewModel(app, Dispatchers.Unconfined)
+        vm.setTab(AppTab.History)
         val original = requireNotNull(vm.ui.value.historyTarget)
         shadowOf(adapter).setBondedDevices(setOf(named(a), named(b)))
         vm.pickDevice(b)
@@ -145,6 +149,7 @@ class HistoryScopeTest {
 
     @Test fun unsupportedSelectionDoesNotHideAllPreviouslyRecordedData() {
         val vm = PenBatteryViewModel(app, Dispatchers.Unconfined)
+        vm.setTab(AppTab.History)
         main.idle()
         assertEquals(55, vm.ui.value.history?.points?.single()?.pct)
         val other = named(TestFixtures.address(0x23), "My headphones")
@@ -185,6 +190,41 @@ class HistoryScopeTest {
         vm.clearDisplayedHistory(saved)
         main.idle()
         assertEquals(1, samples.count(b))
+    }
+
+    @Test fun batteryAndAboutDoNotLoadOrKeepHistoryGroups() {
+        val vm = PenBatteryViewModel(app, Dispatchers.Unconfined)
+        main.idle()
+        assertNull(vm.ui.value.history)
+        vm.setTab(AppTab.History)
+        assertNotNull(vm.ui.value.history)
+        val old = requireNotNull(vm.ui.value.historyTarget)
+        vm.setTab(AppTab.About)
+        assertNull(vm.ui.value.history)
+        vm.setTab(AppTab.History)
+        vm.clearDisplayedHistory(old)
+        assertEquals(1, samples.count(a))
+    }
+
+    @Test fun legacyToggleInvalidatesThePreviousPenAndLegacyConfirmations() {
+        daily.record(null, 66)
+        samples.record(null, 66)
+        val vm = PenBatteryViewModel(app, Dispatchers.Unconfined)
+        vm.setTab(AppTab.History)
+        val pen = requireNotNull(vm.ui.value.historyTarget)
+        vm.toggleLegacyHistory()
+        val legacy = requireNotNull(vm.ui.value.historyTarget)
+        assertNull(legacy.address)
+        assertTrue(vm.ui.value.history!!.showLegacy)
+        vm.clearDisplayedHistory(pen)
+        vm.toggleLegacyHistory()
+        vm.clearDisplayedHistory(legacy)
+        assertEquals(1, samples.count(null))
+        assertEquals(1, samples.count(a))
+        vm.toggleLegacyHistory()
+        vm.clearDisplayedHistory(requireNotNull(vm.ui.value.historyTarget))
+        assertEquals(0, samples.count(null))
+        assertEquals(1, samples.count(a))
     }
 
     @Test fun manualSelectionPersistsWhenAnotherSupportedPenAppears() {

@@ -429,6 +429,11 @@ private fun HeaderCell(text: String, modifier: Modifier, align: TextAlign = Text
 @Composable
 private fun DayRow(day: HistoryDayView, modifier: Modifier = Modifier) {
     val record = day.record
+    val countText = when {
+        record == null -> ""
+        record.countExact -> "× " + record.count
+        else -> stringResource(R.string.history_samples, record.count)
+    }
     val low = record != null && record.pct <= 10
     val palette = LocalPenBatteryPalette.current
     Surface(
@@ -450,7 +455,7 @@ private fun DayRow(day: HistoryDayView, modifier: Modifier = Modifier) {
                         )
                         if (record != null) {
                             Text(
-                                "× ${record.count}",
+                                countText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -473,7 +478,7 @@ private fun DayRow(day: HistoryDayView, modifier: Modifier = Modifier) {
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        record?.let { "× ${it.count}" }.orEmpty(),
+                        countText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End,
@@ -529,7 +534,7 @@ private fun CycleGroup(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.cycle_sealed, group.cycle.index),
+                        text = stringResource(R.string.cycle_sealed, group.number),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(

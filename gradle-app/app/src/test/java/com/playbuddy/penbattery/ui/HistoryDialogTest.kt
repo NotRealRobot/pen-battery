@@ -149,8 +149,8 @@ class HistoryDialogTest {
         try {
             val activity = controller.get()
             val vm = ViewModelProvider(activity)[PenBatteryViewModel::class.java]
-            until("original history") { vm.ui.value.history?.displayAddress == a }
             vm.setTab(AppTab.History)
+            until("original history") { vm.ui.value.history?.displayAddress == a }
             // Select the page before first layout to avoid driving a navigation animation.
             controller.start().resume().visible().windowFocusChanged(true)
             main.idleFor(Duration.ofMillis(150))
